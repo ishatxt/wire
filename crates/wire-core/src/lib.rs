@@ -1,13 +1,20 @@
 pub mod config;
+pub mod events;
+pub mod guard;
 pub mod jail;
 pub mod redact;
+pub mod undo;
 
 pub use config::{
     default_config_dir, default_config_path, is_valid_slug, load_config, save_config, ConfigError,
-    RouteConfig, SensitiveMode, WireConfig, DEFAULT_ADMIN_PORT, DEFAULT_BIND, DEFAULT_MCP_PORT,
+    GuardMode, RouteConfig, SensitiveMode, WireConfig, DEFAULT_ADMIN_PORT, DEFAULT_BIND,
+    DEFAULT_MCP_PORT,
 };
+pub use events::{AuditEvent, EventBus, PendingApprovalView, WireEvent, MAX_AUDIT_EVENTS};
+pub use guard::{GuardController, DEFAULT_APPROVAL_TIMEOUT_SECS};
 pub use jail::{normalize_display, normalize_lexical, relative_display, AccessScope, JailError};
 pub use redact::{
     check_path_access, is_sensitive_env_key, is_sensitive_path, redact_secrets, truncate_utf8,
     SecretError,
 };
+pub use undo::{sha256_hex, UndoError, UndoSnapshot, UndoSnapshotSummary, UndoStore};

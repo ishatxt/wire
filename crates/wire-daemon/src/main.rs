@@ -1,9 +1,13 @@
+mod admin;
 mod server;
+mod state;
 
+use admin::build_admin_router;
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use serde_json::Value;
-use server::{build_router, AppState};
+use server::build_mcp_router;
+use state::AppState;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -12,9 +16,10 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tracing_subscriber::EnvFilter;
+use wire_auth::AuthStore;
 use wire_core::{
-    default_config_path, is_valid_slug, load_config, save_config, RouteConfig, WireConfig,
-    DEFAULT_ADMIN_PORT, DEFAULT_BIND, DEFAULT_MCP_PORT,
+    default_config_path, is_valid_slug, load_config, save_config, RouteConfig, UndoStore,
+    WireConfig, DEFAULT_ADMIN_PORT, DEFAULT_BIND, DEFAULT_MCP_PORT,
 };
 
 #[global_allocator]
@@ -52,7 +57,17 @@ enum Commands {
         #[command(subcommand)]
         action: RouteCmd,
     },
-    /// Start the stateless MCP HTTP server with graceful shutdown
+    /// Create, list, or revoke encrypted API keys
+    Key {
+        #[command(subcommand)]
+        action: KeyCmd,
+    },
+    /// Inspect or restore Time-Travel Undo snapshots
+    Undo {
+        #[command(subcommand)]
+        action: UndoCmd,
+    },
+    /// Start both the MCP HTTP server and local Mission Control dashboard
     Start,
     /// Ping /health and print uptime, version, and registered routes
     Status,
@@ -77,6 +92,33 @@ enum RouteCmd {
     List,
 }
 
+#[derive(Subcommand)]
+enum KeyCmd {
+    /// Create a new scoped API key (plaintext shown once)
+    Create {
+        #[arg(long)]
+        label: String,
+        /// Key scope: '*' (global) or 'd/<slug>' (single repo)
+        #[arg(long, default_value = "*")]
+        scope: String,
+        /// Lifetime: never, 10m, 24h, 30d, etc.
+        #[arg(long, default_value = "never")]
+        ttl: String,
+    },
+    /// List API keys (metadata and prefixes only)
+    List,
+    /// Revoke an API key by ID
+    Revoke { id: String },
+}
+
+#[derive(Subcommand)]
+enum UndoCmd {
+    /// List recorded file snapshots
+    List,
+    /// Atomically restore a file from a snapshot ID
+    Restore { snapshot_id: String },
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
@@ -95,6 +137,8 @@ async fn main() -> Result<()> {
             force,
         } => cmd_init(&cfg_path, mcp_port, admin_port, force),
         Commands::Route { action } => cmd_route(&cfg_path, action),
+        Commands::Key { action } => cmd_key(action),
+        Commands::Undo { action } => cmd_undo(action),
         Commands::Start => cmd_start(&cfg_path).await,
         Commands::Status => cmd_status(&cfg_path).await,
     }
@@ -120,6 +164,7 @@ fn cmd_init(cfg_path: &Path, mcp_port: u16, admin_port: u16, force: bool) -> Res
     println!("  admin_port: {}", cfg.admin_port);
     println!("  root:       {}", cfg.default_root.display());
     println!("  mode:       {:?}", cfg.sensitive_mode);
+    println!("  guard:      {:?}", cfg.guard_mode);
     Ok(())
 }
 
@@ -180,32 +225,153 @@ fn cmd_route(cfg_path: &Path, action: RouteCmd) -> Result<()> {
     Ok(())
 }
 
+fn cmd_key(action: KeyCmd) -> Result<()> {
+    let store = AuthStore::open_default()?;
+    match action {
+        KeyCmd::Create { label, scope, ttl } => {
+            let created = store.create_key(&label, &scope, &ttl)?;
+            println!("created API key (shown once — store it securely):");
+            println!("  id:      {}", created.record.id);
+            println!("  label:   {}", created.record.label);
+            println!("  scope:   {}", created.record.scope);
+            println!(
+                "  expires: {}",
+                created
+                    .record
+                    .expires_at
+                    .map(|d| d.to_rfc3339())
+                    .unwrap_or_else(|| "never".to_string())
+            );
+            println!("  key:     {}", created.key);
+        }
+        KeyCmd::List => {
+            let keys = store.list_keys();
+            if keys.is_empty() {
+                println!("no API keys stored (use `wire key create --label <name>`)");
+                return Ok(());
+            }
+            for k in keys {
+                let status = if k.revoked {
+                    "revoked"
+                } else if k.expired {
+                    "expired"
+                } else {
+                    "active"
+                };
+                println!(
+                    "{}  {}…  [{}]  scope={}  label={}",
+                    k.id, k.key_prefix, status, k.scope, k.label
+                );
+            }
+        }
+        KeyCmd::Revoke { id } => {
+            let revoked = store.revoke_key(&id)?;
+            println!("revoked API key {} ({})", revoked.id, revoked.label);
+        }
+    }
+    Ok(())
+}
+
+fn cmd_undo(action: UndoCmd) -> Result<()> {
+    let store = UndoStore::default_store();
+    match action {
+        UndoCmd::List => {
+            let snaps = store.list_snapshots()?;
+            if snaps.is_empty() {
+                println!("no undo snapshots recorded yet");
+                return Ok(());
+            }
+            for s in snaps {
+                println!(
+                    "{}  {}  {}  [{}]  {}",
+                    s.id,
+                    s.timestamp.format("%Y-%m-%d %H:%M:%S UTC"),
+                    s.tool,
+                    s.route,
+                    s.display_path
+                );
+            }
+        }
+        UndoCmd::Restore { snapshot_id } => {
+            let restored = store.restore_snapshot(&snapshot_id)?;
+            println!(
+                "{} {} (snapshot {})",
+                restored.restored_action, restored.display_path, restored.id
+            );
+        }
+    }
+    Ok(())
+}
+
 async fn cmd_start(cfg_path: &Path) -> Result<()> {
     let cfg = load_config(cfg_path)?;
-    let bind_str = format_host_port(&cfg.bind, cfg.mcp_port);
-    let addr: SocketAddr = bind_str
+    let mcp_bind = format_host_port(&cfg.bind, cfg.mcp_port);
+    let mcp_addr: SocketAddr = mcp_bind
         .parse()
-        .with_context(|| format!("invalid bind address {bind_str}"))?;
+        .with_context(|| format!("invalid MCP bind address {mcp_bind}"))?;
+    let admin_addr: SocketAddr = format!("127.0.0.1:{}", cfg.admin_port)
+        .parse()
+        .context("invalid admin bind address")?;
 
+    let auth = Arc::new(AuthStore::open_default()?);
+    let undo = Arc::new(UndoStore::default_store());
     let route_count = cfg.routes.len();
+    let active_keys = auth.active_key_count();
     let mode = cfg.sensitive_mode;
-    let state = Arc::new(AppState::new(cfg));
-    let app = build_router(state);
+    let guard_mode = cfg.guard_mode;
 
-    let listener = TcpListener::bind(addr)
+    let state = Arc::new(AppState::new(cfg, cfg_path.to_path_buf(), auth, undo));
+    let mcp_app = build_mcp_router(Arc::clone(&state));
+    let admin_app = build_admin_router(state);
+
+    let mcp_listener = TcpListener::bind(mcp_addr)
         .await
-        .with_context(|| format!("failed to bind {addr}"))?;
+        .with_context(|| format!("failed to bind MCP server at {mcp_addr}"))?;
+    let admin_listener = TcpListener::bind(admin_addr)
+        .await
+        .with_context(|| format!("failed to bind Admin dashboard at {admin_addr}"))?;
 
     tracing::info!(
-        "wire v{} listening on http://{addr} (routes: {route_count}, sensitive_mode: {mode:?})",
+        "wire v{} started (routes: {route_count}, keys: {active_keys}, mode: {mode:?}, guard: {guard_mode:?})",
         env!("CARGO_PKG_VERSION")
     );
-    tracing::info!("global MCP endpoint: http://{addr}/mcp");
+    tracing::info!("MCP endpoint:      http://{mcp_addr}/mcp");
+    tracing::info!("Mission Control:   http://{admin_addr}/");
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .context("server exited with error")?;
+    let (shutdown_tx, shutdown_rx_mcp) = tokio::sync::watch::channel(false);
+    let mut shutdown_rx_admin = shutdown_tx.subscribe();
+    let mut rx_mcp = shutdown_rx_mcp;
+
+    let mcp_task = tokio::spawn(async move {
+        axum::serve(mcp_listener, mcp_app)
+            .with_graceful_shutdown(async move {
+                while !*rx_mcp.borrow() {
+                    if rx_mcp.changed().await.is_err() {
+                        break;
+                    }
+                }
+            })
+            .await
+    });
+
+    let admin_task = tokio::spawn(async move {
+        axum::serve(admin_listener, admin_app)
+            .with_graceful_shutdown(async move {
+                while !*shutdown_rx_admin.borrow() {
+                    if shutdown_rx_admin.changed().await.is_err() {
+                        break;
+                    }
+                }
+            })
+            .await
+    });
+
+    shutdown_signal().await;
+    let _ = shutdown_tx.send(true);
+
+    let (mcp_res, admin_res) = tokio::join!(mcp_task, admin_task);
+    mcp_res.context("MCP server task panicked")??;
+    admin_res.context("Admin server task panicked")??;
 
     Ok(())
 }
@@ -242,8 +408,13 @@ async fn cmd_status(cfg_path: &Path) -> Result<()> {
                 .get("uptime_secs")
                 .and_then(Value::as_u64)
                 .unwrap_or(0);
-            println!("wire status: {status} (v{version}, uptime {uptime}s)");
-            println!("endpoint:    http://{target}/mcp");
+            let guard = health
+                .get("guard_mode")
+                .and_then(Value::as_str)
+                .unwrap_or("turbo");
+            println!("wire status: {status} (v{version}, uptime {uptime}s, guard {guard})");
+            println!("MCP:         http://{target}/mcp");
+            println!("dashboard:   http://127.0.0.1:{}/", cfg.admin_port);
             println!("routes:      {}", cfg.routes.len());
             for (slug, route) in &cfg.routes {
                 let mode = if route.read_only { "ro" } else { "rw" };

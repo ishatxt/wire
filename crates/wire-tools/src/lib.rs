@@ -3,12 +3,14 @@ mod fs_ops;
 mod search;
 
 use serde_json::{json, Value};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use thiserror::Error;
-use wire_core::{AccessScope, JailError, SecretError, SensitiveMode};
+use wire_core::{AccessScope, GuardController, JailError, SecretError, SensitiveMode, UndoStore};
 
 pub use diff::unified_diff;
-pub use fs_ops::{edit_file, list_dir, read_file, write_file};
+pub use fs_ops::{
+    edit_file, edit_file_detailed, list_dir, read_file, write_file, write_file_detailed,
+};
 pub use search::{glob_files, search_files, SearchParams};
 
 #[derive(Debug, Error)]
@@ -19,6 +21,8 @@ pub enum ToolError {
     Secret(#[from] SecretError),
     #[error("route is read-only; write operations are disabled")]
     ReadOnly,
+    #[error("action denied: {0}")]
+    Denied(String),
     #[error("unknown tool: {0}")]
     UnknownTool(String),
     #[error("invalid input: {0}")]
@@ -30,10 +34,38 @@ pub enum ToolError {
 }
 
 #[derive(Debug, Clone)]
+pub struct ToolOutcome {
+    pub text: String,
+    pub path: Option<String>,
+    pub snapshot_id: Option<String>,
+    pub diff: Option<String>,
+}
+
+#[derive(Clone)]
 pub struct ToolContext {
     pub scope: AccessScope,
     pub sensitive_mode: SensitiveMode,
     pub read_only: bool,
+    pub route_label: String,
+    pub undo: Option<Arc<UndoStore>>,
+    pub guard: Option<Arc<GuardController>>,
+}
+
+impl ToolContext {
+    pub fn basic(scope: AccessScope, sensitive_mode: SensitiveMode, read_only: bool) -> Self {
+        let route_label = scope
+            .slug()
+            .map(|s| format!("d/{s}"))
+            .unwrap_or_else(|| "global".to_string());
+        Self {
+            scope,
+            sensitive_mode,
+            read_only,
+            route_label,
+            undo: None,
+            guard: None,
+        }
+    }
 }
 
 fn tool_def(name: &str, description: &str, input_schema: Value) -> Value {
@@ -160,30 +192,50 @@ pub fn list_tools(read_only: bool) -> Vec<Value> {
 }
 
 pub async fn call_tool(ctx: &ToolContext, name: &str, args: &Value) -> Result<String, ToolError> {
+    Ok(call_tool_detailed(ctx, name, args).await?.text)
+}
+
+pub async fn call_tool_detailed(
+    ctx: &ToolContext,
+    name: &str,
+    args: &Value,
+) -> Result<ToolOutcome, ToolError> {
     match name {
         "read_file" => {
             let path = req_str(args, "path")?;
             let start_line = opt_usize(args, "start_line");
             let end_line = opt_usize(args, "end_line");
-            read_file(ctx, path, start_line, end_line).await
+            let text = read_file(ctx, path, start_line, end_line).await?;
+            Ok(ToolOutcome {
+                text,
+                path: Some(path.to_string()),
+                snapshot_id: None,
+                diff: None,
+            })
         }
         "edit_file" => {
             let path = req_str(args, "path")?;
             let old_str = req_str(args, "old_str")?;
             let new_str = req_str_allow_empty(args, "new_str")?;
             let replace_all = opt_bool(args, "replace_all", false);
-            edit_file(ctx, path, old_str, new_str, replace_all).await
+            edit_file_detailed(ctx, path, old_str, new_str, replace_all).await
         }
         "write_file" => {
             let path = req_str(args, "path")?;
             let content = req_str_allow_empty(args, "content")?;
-            write_file(ctx, path, content).await
+            write_file_detailed(ctx, path, content).await
         }
         "list_dir" => {
             let path = opt_str(args, "path").unwrap_or(".");
             let max_entries = opt_usize(args, "max_entries");
             let show_hidden = opt_bool(args, "show_hidden", false);
-            list_dir(ctx, path, max_entries, show_hidden).await
+            let text = list_dir(ctx, path, max_entries, show_hidden).await?;
+            Ok(ToolOutcome {
+                text,
+                path: Some(path.to_string()),
+                snapshot_id: None,
+                diff: None,
+            })
         }
         "search_files" => {
             let query = req_str(args, "query")?;
@@ -196,13 +248,25 @@ pub async fn call_tool(ctx: &ToolContext, name: &str, args: &Value) -> Result<St
                 max_results: opt_usize(args, "max_results"),
                 glob: opt_str(args, "glob"),
             };
-            search_files(ctx, params).await
+            let text = search_files(ctx, params).await?;
+            Ok(ToolOutcome {
+                text,
+                path: Some(path.to_string()),
+                snapshot_id: None,
+                diff: None,
+            })
         }
         "glob_files" => {
             let pattern = req_str(args, "pattern")?;
             let path = opt_str(args, "path").unwrap_or(".");
             let max_results = opt_usize(args, "max_results");
-            glob_files(ctx, pattern, path, max_results).await
+            let text = glob_files(ctx, pattern, path, max_results).await?;
+            Ok(ToolOutcome {
+                text,
+                path: Some(path.to_string()),
+                snapshot_id: None,
+                diff: None,
+            })
         }
         other => Err(ToolError::UnknownTool(other.to_string())),
     }
@@ -245,14 +309,14 @@ mod tests {
     use tempfile::tempdir;
 
     fn test_ctx(root: &std::path::Path, read_only: bool) -> ToolContext {
-        ToolContext {
-            scope: AccessScope::Jailed {
+        ToolContext::basic(
+            AccessScope::Jailed {
                 slug: "test".to_string(),
                 root: root.to_path_buf(),
             },
-            sensitive_mode: SensitiveMode::Strict,
+            SensitiveMode::Strict,
             read_only,
-        }
+        )
     }
 
     #[tokio::test]

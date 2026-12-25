@@ -1,46 +1,21 @@
+use crate::state::AppState;
 use axum::{
-    extract::{Path, State},
-    http::StatusCode,
+    extract::{Path, Query, State},
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
-use wire_core::{AccessScope, WireConfig};
-use wire_tools::{cached_tools_value, call_tool, ToolContext, ToolError};
+use wire_core::{AccessScope, AuditEvent};
+use wire_tools::{call_tool_detailed, ToolContext, ToolError};
 
 const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
 
-pub struct AppState {
-    pub config: WireConfig,
-    pub started_at: Instant,
-    tools_rw: &'static Value,
-    tools_ro: &'static Value,
-}
-
-impl AppState {
-    pub fn new(config: WireConfig) -> Self {
-        Self {
-            config,
-            started_at: Instant::now(),
-            // Pre-warm cached tool schemas so `tools/list` responds instantaneously.
-            tools_rw: cached_tools_value(false),
-            tools_ro: cached_tools_value(true),
-        }
-    }
-
-    pub fn cached_tools(&self, read_only: bool) -> &'static Value {
-        if read_only {
-            self.tools_ro
-        } else {
-            self.tools_rw
-        }
-    }
-}
-
-pub fn build_router(state: Arc<AppState>) -> Router {
+pub fn build_mcp_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/health", get(health_handler))
         .route("/mcp", post(mcp_global_handler))
@@ -49,27 +24,40 @@ pub fn build_router(state: Arc<AppState>) -> Router {
 }
 
 async fn health_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let cfg = state.config.read().await;
     Json(json!({
-        "status": "ok",
+        "status": if state.auth.is_panic() { "panic_locked" } else { "ok" },
         "name": "wire",
         "version": env!("CARGO_PKG_VERSION"),
         "uptime_secs": state.started_at.elapsed().as_secs(),
-        "routes": state.config.routes.len(),
-        "sensitive_mode": state.config.sensitive_mode,
+        "routes": cfg.routes.len(),
+        "sensitive_mode": cfg.sensitive_mode,
+        "guard_mode": state.guard.mode().await,
+        "panic": state.auth.is_panic(),
     }))
 }
 
 async fn mcp_global_handler(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Some(resp) = authorize_request(&state, &headers, &query, None, "global") {
+        return resp;
+    }
+
+    let cfg = state.config.read().await.clone();
     let ctx = ToolContext {
         scope: AccessScope::Global {
-            root: state.config.default_root.clone(),
-            allow_all_partitions: state.config.allow_all_partitions,
+            root: cfg.default_root,
+            allow_all_partitions: cfg.allow_all_partitions,
         },
-        sensitive_mode: state.config.sensitive_mode,
+        sensitive_mode: cfg.sensitive_mode,
         read_only: false,
+        route_label: "global".to_string(),
+        undo: Some(Arc::clone(&state.undo)),
+        guard: Some(Arc::clone(&state.guard)),
     };
     handle_mcp_rpc(&state, &body, "global", ctx).await
 }
@@ -77,9 +65,19 @@ async fn mcp_global_handler(
 async fn mcp_route_handler(
     State(state): State<Arc<AppState>>,
     Path(slug): Path<String>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
     Json(body): Json<Value>,
 ) -> Response {
-    let Some(route) = state.config.routes.get(&slug) else {
+    let required_scope = format!("d/{slug}");
+    if let Some(resp) =
+        authorize_request(&state, &headers, &query, Some(&required_scope), &required_scope)
+    {
+        return resp;
+    }
+
+    let cfg = state.config.read().await.clone();
+    let Some(route) = cfg.routes.get(&slug).cloned() else {
         return (
             StatusCode::NOT_FOUND,
             Json(json!({
@@ -97,13 +95,100 @@ async fn mcp_route_handler(
     let ctx = ToolContext {
         scope: AccessScope::Jailed {
             slug: slug.clone(),
-            root: route.path.clone(),
+            root: route.path,
         },
-        sensitive_mode: route.sensitive_mode.unwrap_or(state.config.sensitive_mode),
+        sensitive_mode: route.sensitive_mode.unwrap_or(cfg.sensitive_mode),
         read_only: route.read_only,
+        route_label: required_scope.clone(),
+        undo: Some(Arc::clone(&state.undo)),
+        guard: Some(Arc::clone(&state.guard)),
     };
-    let label = format!("d/{slug}");
-    handle_mcp_rpc(&state, &body, &label, ctx).await
+    handle_mcp_rpc(&state, &body, &required_scope, ctx).await
+}
+
+fn authorize_request(
+    state: &AppState,
+    headers: &HeaderMap,
+    query: &HashMap<String, String>,
+    required_scope: Option<&str>,
+    route_label: &str,
+) -> Option<Response> {
+    if state.auth.is_panic() {
+        state.events.record_audit(AuditEvent::new(
+            "auth",
+            route_label,
+            None,
+            0,
+            "blocked",
+            Some("panic lock active".to_string()),
+            None,
+            None,
+        ));
+        return Some(
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "error": "panic lock active; unlock in wire dashboard"
+                })),
+            )
+                .into_response(),
+        );
+    }
+
+    let token = extract_token(headers, query);
+    let Some(token) = token else {
+        return Some(unauthorized_response(
+            "missing API key; pass Authorization: Bearer wire_... or ?access_token=wire_...",
+        ));
+    };
+
+    if state.auth.validate_token(&token, required_scope).is_none() {
+        state.events.record_audit(AuditEvent::new(
+            "auth",
+            route_label,
+            None,
+            0,
+            "unauthorized",
+            Some("invalid, expired, revoked, or out-of-scope API key".to_string()),
+            None,
+            None,
+        ));
+        return Some(unauthorized_response(
+            "invalid, expired, revoked, or out-of-scope API key",
+        ));
+    }
+
+    None
+}
+
+fn extract_token(headers: &HeaderMap, query: &HashMap<String, String>) -> Option<String> {
+    if let Some(auth_val) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    {
+        if let Some(bearer) = auth_val
+            .strip_prefix("Bearer ")
+            .or_else(|| auth_val.strip_prefix("bearer "))
+        {
+            let trimmed = bearer.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    query
+        .get("access_token")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn unauthorized_response(message: &str) -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        [(header::WWW_AUTHENTICATE, "Bearer realm=\"wire\"")],
+        Json(json!({ "error": message })),
+    )
+        .into_response()
 }
 
 async fn handle_mcp_rpc(
@@ -149,25 +234,29 @@ async fn handle_mcp_rpc(
     let params = body.get("params").unwrap_or(&Value::Null);
 
     let payload = match method {
-        "initialize" => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": {
-                "protocolVersion": MCP_PROTOCOL_VERSION,
-                "capabilities": {
-                    "tools": { "listChanged": false }
-                },
-                "serverInfo": {
-                    "name": "wire",
-                    "version": env!("CARGO_PKG_VERSION"),
-                },
-                "instructions": format!(
-                    "wire stateless MCP controller. Route: {route_label}. Read-only: {}. Sensitive mode: {:?}.",
-                    ctx.read_only,
-                    ctx.sensitive_mode
-                ),
-            }
-        }),
+        "initialize" => {
+            let guard_mode = state.guard.mode().await;
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "capabilities": {
+                        "tools": { "listChanged": false }
+                    },
+                    "serverInfo": {
+                        "name": "wire",
+                        "version": env!("CARGO_PKG_VERSION"),
+                    },
+                    "instructions": format!(
+                        "wire stateless MCP controller. Route: {route_label}. Read-only: {}. Guard: {:?}. Sensitive mode: {:?}.",
+                        ctx.read_only,
+                        guard_mode,
+                        ctx.sensitive_mode
+                    ),
+                }
+            })
+        }
         "ping" => json!({
             "jsonrpc": "2.0",
             "id": id,
@@ -178,40 +267,93 @@ async fn handle_mcp_rpc(
             "id": id,
             "result": state.cached_tools(ctx.read_only),
         }),
-        "tools/call" => dispatch_tool_call(id, params, &ctx).await,
+        "tools/call" => dispatch_tool_call(state, id, params, route_label, &ctx).await,
         other => rpc_error(id, -32601, &format!("method not found: {other}")),
     };
 
     (StatusCode::OK, Json(payload)).into_response()
 }
 
-async fn dispatch_tool_call(id: Value, params: &Value, ctx: &ToolContext) -> Value {
+async fn dispatch_tool_call(
+    state: &AppState,
+    id: Value,
+    params: &Value,
+    route_label: &str,
+    ctx: &ToolContext,
+) -> Value {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return rpc_error(id, -32602, "missing tool name in params.name");
     };
     let empty_args = json!({});
     let args = params.get("arguments").unwrap_or(&empty_args);
+    let req_path = args
+        .get("path")
+        .and_then(Value::as_str)
+        .map(str::to_string);
 
-    match call_tool(ctx, name, args).await {
-        Ok(text) => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": {
-                "content": [{ "type": "text", "text": text }],
-                "isError": false,
-            }
-        }),
+    let start = Instant::now();
+    let result = call_tool_detailed(ctx, name, args).await;
+    let latency_ms = start.elapsed().as_millis() as u64;
+
+    match result {
+        Ok(outcome) => {
+            state.events.record_audit(AuditEvent::new(
+                name,
+                route_label,
+                outcome.path.or(req_path),
+                latency_ms,
+                "ok",
+                None,
+                outcome.snapshot_id,
+                outcome.diff,
+            ));
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "content": [{ "type": "text", "text": outcome.text }],
+                    "isError": false,
+                }
+            })
+        }
         Err(ToolError::UnknownTool(tool)) => {
+            state.events.record_audit(AuditEvent::new(
+                name,
+                route_label,
+                req_path,
+                latency_ms,
+                "error",
+                Some(format!("unknown tool: {tool}")),
+                None,
+                None,
+            ));
             rpc_error(id, -32602, &format!("unknown tool: {tool}"))
         }
-        Err(err) => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": {
-                "content": [{ "type": "text", "text": err.to_string() }],
-                "isError": true,
-            }
-        }),
+        Err(err) => {
+            let status = match &err {
+                ToolError::Denied(_) => "denied",
+                ToolError::Secret(_) | ToolError::Jail(_) | ToolError::ReadOnly => "blocked",
+                _ => "error",
+            };
+            state.events.record_audit(AuditEvent::new(
+                name,
+                route_label,
+                req_path,
+                latency_ms,
+                status,
+                Some(err.to_string()),
+                None,
+                None,
+            ));
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "content": [{ "type": "text", "text": err.to_string() }],
+                    "isError": true,
+                }
+            })
+        }
     }
 }
 
@@ -231,7 +373,8 @@ mod tests {
     use super::*;
     use std::fs;
     use tempfile::tempdir;
-    use wire_core::{RouteConfig, SensitiveMode};
+    use wire_auth::AuthStore;
+    use wire_core::{RouteConfig, SensitiveMode, UndoStore, WireConfig};
 
     fn test_state(root: &std::path::Path) -> AppState {
         let mut config = WireConfig {
@@ -248,21 +391,25 @@ mod tests {
                 description: None,
             },
         );
-        AppState::new(config)
+        let auth = Arc::new(
+            AuthStore::open(&root.join("master.key"), &root.join("vault.enc")).unwrap(),
+        );
+        let undo = Arc::new(UndoStore::new(root.join("history")));
+        AppState::new(config, root.join("config.json"), auth, undo)
     }
 
     #[tokio::test]
     async fn initialize_and_cached_tools_list() {
         let dir = tempdir().unwrap();
         let state = test_state(dir.path());
-        let ctx = ToolContext {
-            scope: AccessScope::Jailed {
+        let ctx = ToolContext::basic(
+            AccessScope::Jailed {
                 slug: "ro".to_string(),
                 root: dir.path().to_path_buf(),
             },
-            sensitive_mode: SensitiveMode::Strict,
-            read_only: true,
-        };
+            SensitiveMode::Strict,
+            true,
+        );
 
         let init_req = json!({
             "jsonrpc": "2.0",
@@ -286,14 +433,14 @@ mod tests {
     async fn notification_returns_accepted() {
         let dir = tempdir().unwrap();
         let state = test_state(dir.path());
-        let ctx = ToolContext {
-            scope: AccessScope::Global {
+        let ctx = ToolContext::basic(
+            AccessScope::Global {
                 root: dir.path().to_path_buf(),
                 allow_all_partitions: false,
             },
-            sensitive_mode: SensitiveMode::Strict,
-            read_only: false,
-        };
+            SensitiveMode::Strict,
+            false,
+        );
 
         let req = json!({
             "jsonrpc": "2.0",
@@ -304,21 +451,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tool_call_reads_file_and_blocks_escape() {
+    async fn tool_call_reads_file_blocks_escape_and_records_audit() {
         let dir = tempdir().unwrap();
         fs::write(dir.path().join("hello.txt"), "world\n").unwrap();
-        let ctx = ToolContext {
-            scope: AccessScope::Jailed {
+        let state = test_state(dir.path());
+        let ctx = ToolContext::basic(
+            AccessScope::Jailed {
                 slug: "test".to_string(),
                 root: dir.path().to_path_buf(),
             },
-            sensitive_mode: SensitiveMode::Strict,
-            read_only: true,
-        };
+            SensitiveMode::Strict,
+            true,
+        );
 
         let ok = dispatch_tool_call(
+            &state,
             json!(1),
             &json!({ "name": "read_file", "arguments": { "path": "hello.txt" } }),
+            "d/test",
             &ctx,
         )
         .await;
@@ -329,11 +479,14 @@ mod tests {
             .contains("world"));
 
         let escaped = dispatch_tool_call(
+            &state,
             json!(2),
             &json!({ "name": "read_file", "arguments": { "path": "../etc/passwd" } }),
+            "d/test",
             &ctx,
         )
         .await;
         assert_eq!(escaped["result"]["isError"], true);
+        assert_eq!(state.events.total_requests(), 2);
     }
 }

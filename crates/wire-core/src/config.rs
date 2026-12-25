@@ -47,6 +47,16 @@ pub enum SensitiveMode {
     Off,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum GuardMode {
+    /// Auto-approve file writes and edits immediately.
+    #[default]
+    Turbo,
+    /// Pause file writes and edits until approved or denied in the dashboard.
+    Guarded,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RouteConfig {
     pub path: PathBuf,
@@ -67,6 +77,7 @@ pub struct WireConfig {
     pub default_root: PathBuf,
     pub allow_all_partitions: bool,
     pub sensitive_mode: SensitiveMode,
+    pub guard_mode: GuardMode,
     pub routes: BTreeMap<String, RouteConfig>,
 }
 
@@ -82,6 +93,7 @@ impl Default for WireConfig {
             default_root,
             allow_all_partitions: false,
             sensitive_mode: SensitiveMode::Strict,
+            guard_mode: GuardMode::Turbo,
             routes: BTreeMap::new(),
         }
     }

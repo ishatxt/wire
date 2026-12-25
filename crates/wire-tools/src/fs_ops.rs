@@ -1,5 +1,5 @@
 use crate::diff::unified_diff;
-use crate::{ToolContext, ToolError};
+use crate::{ToolContext, ToolError, ToolOutcome};
 use ignore::WalkBuilder;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -95,6 +95,14 @@ pub async fn read_file(
 }
 
 pub async fn write_file(ctx: &ToolContext, path: &str, content: &str) -> Result<String, ToolError> {
+    Ok(write_file_detailed(ctx, path, content).await?.text)
+}
+
+pub async fn write_file_detailed(
+    ctx: &ToolContext,
+    path: &str,
+    content: &str,
+) -> Result<ToolOutcome, ToolError> {
     if ctx.read_only {
         return Err(ToolError::ReadOnly);
     }
@@ -103,9 +111,64 @@ pub async fn write_file(ctx: &ToolContext, path: &str, content: &str) -> Result<
     let rel = relative_display(ctx.scope.base_dir(), &resolved);
     check_sensitive(&resolved, &rel, ctx)?;
 
+    let existing = match tokio::fs::read(&resolved).await {
+        Ok(bytes) => {
+            if is_likely_binary(&bytes) {
+                None
+            } else {
+                String::from_utf8(bytes).ok()
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(ToolError::Io(e)),
+    };
+
+    let diff_raw = match &existing {
+        Some(prev) => unified_diff(&rel, prev, content),
+        None => unified_diff(&rel, "", content),
+    };
+    let safe_diff = redact_secrets(&diff_raw, ctx.sensitive_mode);
+    let summary = if existing.is_some() {
+        format!("Overwrite {rel} ({} bytes)", content.len())
+    } else {
+        format!("Create {rel} ({} bytes)", content.len())
+    };
+
+    if let Some(guard) = &ctx.guard {
+        guard
+            .request_approval("write_file", &ctx.route_label, &rel, &safe_diff, &summary)
+            .await
+            .map_err(ToolError::Denied)?;
+    }
+
+    let snapshot_id = if let Some(undo) = &ctx.undo {
+        let snap = undo
+            .record_snapshot(
+                &ctx.route_label,
+                &resolved,
+                &rel,
+                "write_file",
+                existing.as_deref(),
+                &safe_diff,
+            )
+            .map_err(|e| ToolError::Internal(format!("undo snapshot failed: {e}")))?;
+        Some(snap.id)
+    } else {
+        None
+    };
+
     atomic_write(&resolved, content.as_bytes()).await?;
     let lines = content.lines().count();
-    Ok(format!("wrote {} bytes ({lines} lines) to {rel}", content.len()))
+    Ok(ToolOutcome {
+        text: format!("wrote {} bytes ({lines} lines) to {rel}", content.len()),
+        path: Some(rel),
+        snapshot_id,
+        diff: if safe_diff.is_empty() {
+            None
+        } else {
+            Some(safe_diff)
+        },
+    })
 }
 
 pub async fn edit_file(
@@ -115,6 +178,18 @@ pub async fn edit_file(
     new_str: &str,
     replace_all: bool,
 ) -> Result<String, ToolError> {
+    Ok(edit_file_detailed(ctx, path, old_str, new_str, replace_all)
+        .await?
+        .text)
+}
+
+pub async fn edit_file_detailed(
+    ctx: &ToolContext,
+    path: &str,
+    old_str: &str,
+    new_str: &str,
+    replace_all: bool,
+) -> Result<ToolOutcome, ToolError> {
     if ctx.read_only {
         return Err(ToolError::ReadOnly);
     }
@@ -156,13 +231,48 @@ pub async fn edit_file(
     };
 
     if updated == original {
-        return Ok(format!("no changes made to {rel}"));
+        return Ok(ToolOutcome {
+            text: format!("no changes made to {rel}"),
+            path: Some(rel),
+            snapshot_id: None,
+            diff: None,
+        });
     }
 
-    atomic_write(&resolved, updated.as_bytes()).await?;
     let diff = unified_diff(&rel, &original, &updated);
     let safe_diff = redact_secrets(&diff, ctx.sensitive_mode);
-    Ok(format!("edited {rel} ({matches} replacement(s))\n{safe_diff}"))
+    let summary = format!("Edit {rel} ({matches} replacement(s))");
+
+    if let Some(guard) = &ctx.guard {
+        guard
+            .request_approval("edit_file", &ctx.route_label, &rel, &safe_diff, &summary)
+            .await
+            .map_err(ToolError::Denied)?;
+    }
+
+    let snapshot_id = if let Some(undo) = &ctx.undo {
+        let snap = undo
+            .record_snapshot(
+                &ctx.route_label,
+                &resolved,
+                &rel,
+                "edit_file",
+                Some(&original),
+                &safe_diff,
+            )
+            .map_err(|e| ToolError::Internal(format!("undo snapshot failed: {e}")))?;
+        Some(snap.id)
+    } else {
+        None
+    };
+
+    atomic_write(&resolved, updated.as_bytes()).await?;
+    Ok(ToolOutcome {
+        text: format!("edited {rel} ({matches} replacement(s))\n{safe_diff}"),
+        path: Some(rel),
+        snapshot_id,
+        diff: Some(safe_diff),
+    })
 }
 
 pub async fn list_dir(
