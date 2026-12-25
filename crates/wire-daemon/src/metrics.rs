@@ -1,0 +1,122 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
+pub const MAX_METRICS_BUCKETS: usize = 60;
+pub const METRICS_SAMPLE_INTERVAL_SECS: u64 = 5;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MetricBucket {
+    pub timestamp: DateTime<Utc>,
+    pub requests_count: u64,
+    pub total_requests: u64,
+    pub avg_latency_ms: f64,
+    pub cpu_percent: f32,
+    pub ram_mb: f64,
+    pub process_ram_mb: f64,
+    pub active_tasks: usize,
+}
+
+/// Bounded in-memory ring buffer storing the last 60 five-second telemetry buckets.
+#[derive(Debug)]
+pub struct MetricsHistory {
+    buckets: Mutex<VecDeque<MetricBucket>>,
+    last_total_requests: AtomicU64,
+}
+
+impl Default for MetricsHistory {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl MetricsHistory {
+    pub fn new() -> Self {
+        Self {
+            buckets: Mutex::new(VecDeque::with_capacity(MAX_METRICS_BUCKETS)),
+            last_total_requests: AtomicU64::new(0),
+        }
+    }
+
+    pub fn push(&self, bucket: MetricBucket) {
+        self.last_total_requests
+            .store(bucket.total_requests, Ordering::Relaxed);
+        match self.buckets.lock() {
+            Ok(mut guard) => {
+                if guard.len() >= MAX_METRICS_BUCKETS {
+                    guard.pop_front();
+                }
+                guard.push_back(bucket);
+            }
+            Err(poisoned) => {
+                let mut guard = poisoned.into_inner();
+                if guard.len() >= MAX_METRICS_BUCKETS {
+                    guard.pop_front();
+                }
+                guard.push_back(bucket);
+            }
+        }
+    }
+
+    /// Record a live sample computing the request delta since the previous bucket.
+    pub fn record_sample(
+        &self,
+        total_requests: u64,
+        avg_latency_ms: f64,
+        cpu_percent: f32,
+        ram_mb: f64,
+        process_ram_mb: f64,
+        active_tasks: usize,
+    ) {
+        let prev = self.last_total_requests.load(Ordering::Relaxed);
+        let delta = total_requests.saturating_sub(prev);
+        self.push(MetricBucket {
+            timestamp: Utc::now(),
+            requests_count: delta,
+            total_requests,
+            avg_latency_ms,
+            cpu_percent,
+            ram_mb,
+            process_ram_mb,
+            active_tasks,
+        });
+    }
+
+    /// Return stored buckets in chronological order (oldest first, newest last).
+    pub fn snapshot(&self) -> Vec<MetricBucket> {
+        match self.buckets.lock() {
+            Ok(guard) => guard.iter().cloned().collect(),
+            Err(poisoned) => poisoned.into_inner().iter().cloned().collect(),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        match self.buckets.lock() {
+            Ok(guard) => guard.len(),
+            Err(poisoned) => poisoned.into_inner().len(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ring_buffer_caps_at_sixty_entries_oldest_evicted() {
+        let history = MetricsHistory::new();
+        for i in 0..85u64 {
+            history.record_sample(i * 2, 1.5, 12.0, 2048.0, 4.8, 1);
+        }
+        assert_eq!(history.len(), MAX_METRICS_BUCKETS);
+        let snap = history.snapshot();
+        assert_eq!(snap.len(), 60);
+        // Oldest 25 entries (0..25) were evicted, so first remaining has total_requests == 25 * 2.
+        assert_eq!(snap.first().unwrap().total_requests, 50);
+        assert_eq!(snap.last().unwrap().total_requests, 168);
+        assert_eq!(snap.last().unwrap().requests_count, 2);
+    }
+}

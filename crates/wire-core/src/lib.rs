@@ -7,8 +7,8 @@ pub mod undo;
 
 pub use config::{
     default_config_dir, default_config_path, is_valid_slug, load_config, save_config, ConfigError,
-    GuardMode, RouteConfig, SensitiveMode, WireConfig, DEFAULT_ADMIN_PORT, DEFAULT_BIND,
-    DEFAULT_MCP_PORT,
+    GuardMode, RouteConfig, SensitiveMode, TunnelConfig, TunnelMode, WireConfig,
+    DEFAULT_ADMIN_PORT, DEFAULT_BIND, DEFAULT_MCP_PORT,
 };
 pub use events::{AuditEvent, EventBus, PendingApprovalView, WireEvent, MAX_AUDIT_EVENTS};
 pub use guard::{GuardController, DEFAULT_APPROVAL_TIMEOUT_SECS};

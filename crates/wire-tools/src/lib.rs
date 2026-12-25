@@ -1,6 +1,9 @@
 mod diff;
 mod fs_ops;
 mod search;
+pub mod shell;
+pub mod system;
+pub mod tasks;
 
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
@@ -12,6 +15,11 @@ pub use fs_ops::{
     edit_file, edit_file_detailed, list_dir, read_file, write_file, write_file_detailed,
 };
 pub use search::{glob_files, search_files, SearchParams};
+pub use shell::{parse_sentinel_line, ShellOutput, WarmShellPool};
+pub use system::{
+    clipboard_read, clipboard_write, ProcessSnapshot, SystemMonitor, SystemStatsSnapshot,
+};
+pub use tasks::{TaskManager, TaskStatus, TaskView};
 
 #[derive(Debug, Error)]
 pub enum ToolError {
@@ -49,6 +57,9 @@ pub struct ToolContext {
     pub route_label: String,
     pub undo: Option<Arc<UndoStore>>,
     pub guard: Option<Arc<GuardController>>,
+    pub shells: Option<Arc<WarmShellPool>>,
+    pub tasks: Option<Arc<TaskManager>>,
+    pub system: Option<SystemMonitor>,
 }
 
 impl ToolContext {
@@ -64,6 +75,9 @@ impl ToolContext {
             route_label,
             undo: None,
             guard: None,
+            shells: None,
+            tasks: None,
+            system: None,
         }
     }
 }
@@ -158,11 +172,95 @@ fn build_all_tools() -> Vec<Value> {
                 "required": ["pattern"]
             }),
         ),
+        tool_def(
+            "run_shell",
+            "Execute a fast command inside a persistent warm shell scoped to this route (output capped to 16 KiB).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "command": { "type": "string", "description": "Shell command to run." },
+                    "timeout_secs": { "type": "integer", "minimum": 1, "maximum": 300, "default": 30 }
+                },
+                "required": ["command"]
+            }),
+        ),
+        tool_def(
+            "run_task",
+            "Spawn a long-running background command immediately without blocking HTTP requests.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "command": { "type": "string", "description": "Command to execute asynchronously." }
+                },
+                "required": ["command"]
+            }),
+        ),
+        tool_def(
+            "task_status",
+            "Check status, elapsed time, exit code, and recent output for a background task.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "task_id": { "type": "string", "description": "Task identifier returned by run_task." },
+                    "tail_lines": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 }
+                },
+                "required": ["task_id"]
+            }),
+        ),
+        tool_def(
+            "task_cancel",
+            "Kill a running background task and mark it cancelled.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "task_id": { "type": "string", "description": "Task identifier to cancel." }
+                },
+                "required": ["task_id"]
+            }),
+        ),
+        tool_def(
+            "list_tasks",
+            "List active and recent background tasks.",
+            json!({
+                "type": "object",
+                "properties": {}
+            }),
+        ),
+        tool_def(
+            "system_stats",
+            "Return live OS info, CPU %, core count, RAM usage, uptime, and top 8 processes.",
+            json!({
+                "type": "object",
+                "properties": {}
+            }),
+        ),
+        tool_def(
+            "clipboard_read",
+            "Read plain text from the host clipboard (gracefully fails on headless hosts).",
+            json!({
+                "type": "object",
+                "properties": {}
+            }),
+        ),
+        tool_def(
+            "clipboard_write",
+            "Write plain text to the host clipboard (respects read-only and guarded mode).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string", "description": "Plain text to copy to clipboard." }
+                },
+                "required": ["text"]
+            }),
+        ),
     ]
 }
 
 fn is_write_tool(name: &str) -> bool {
-    matches!(name, "write_file" | "edit_file")
+    matches!(
+        name,
+        "write_file" | "edit_file" | "run_shell" | "run_task" | "clipboard_write"
+    )
 }
 
 /// Return the cached MCP `tools` array for instant zero-allocation `tools/list` responses.
@@ -174,7 +272,11 @@ pub fn cached_tools_value(read_only: bool) -> &'static Value {
         RO_CACHE.get_or_init(|| {
             let filtered: Vec<Value> = build_all_tools()
                 .into_iter()
-                .filter(|t| !t.get("name").and_then(Value::as_str).is_some_and(is_write_tool))
+                .filter(|t| {
+                    !t.get("name")
+                        .and_then(Value::as_str)
+                        .is_some_and(is_write_tool)
+                })
                 .collect();
             json!({ "tools": filtered })
         })
@@ -264,6 +366,178 @@ pub async fn call_tool_detailed(
             Ok(ToolOutcome {
                 text,
                 path: Some(path.to_string()),
+                snapshot_id: None,
+                diff: None,
+            })
+        }
+        "run_shell" => {
+            if ctx.read_only {
+                return Err(ToolError::ReadOnly);
+            }
+            let command = req_str(args, "command")?;
+            let timeout_secs = opt_usize(args, "timeout_secs").map(|v| v as u64);
+            if let Some(guard) = &ctx.guard {
+                guard
+                    .request_approval(
+                        "run_shell",
+                        &ctx.route_label,
+                        command,
+                        "",
+                        &format!("Run shell command: {command}"),
+                    )
+                    .await
+                    .map_err(ToolError::Denied)?;
+            }
+            let pool = ctx
+                .shells
+                .as_ref()
+                .ok_or_else(|| ToolError::Internal("warm shell pool unavailable".to_string()))?;
+            let cwd = ctx.scope.resolve(".")?;
+            let out = pool
+                .run(
+                    &ctx.route_label,
+                    &cwd,
+                    command,
+                    timeout_secs,
+                    ctx.sensitive_mode,
+                )
+                .await
+                .map_err(ToolError::Internal)?;
+            Ok(ToolOutcome {
+                text: out.format_text(),
+                path: Some(command.to_string()),
+                snapshot_id: None,
+                diff: None,
+            })
+        }
+        "run_task" => {
+            if ctx.read_only {
+                return Err(ToolError::ReadOnly);
+            }
+            let command = req_str(args, "command")?;
+            if let Some(guard) = &ctx.guard {
+                guard
+                    .request_approval(
+                        "run_task",
+                        &ctx.route_label,
+                        command,
+                        "",
+                        &format!("Spawn background task: {command}"),
+                    )
+                    .await
+                    .map_err(ToolError::Denied)?;
+            }
+            let mgr = ctx
+                .tasks
+                .as_ref()
+                .ok_or_else(|| ToolError::Internal("task manager unavailable".to_string()))?;
+            let cwd = ctx.scope.resolve(".")?;
+            let task_id = mgr
+                .spawn_task(&ctx.route_label, &cwd, command, ctx.sensitive_mode)
+                .await
+                .map_err(ToolError::Internal)?;
+            let body = json!({ "task_id": task_id, "status": "running" });
+            Ok(ToolOutcome {
+                text: body.to_string(),
+                path: Some(command.to_string()),
+                snapshot_id: None,
+                diff: None,
+            })
+        }
+        "task_status" => {
+            let task_id = req_str(args, "task_id")?;
+            let tail_lines = opt_usize(args, "tail_lines");
+            let mgr = ctx
+                .tasks
+                .as_ref()
+                .ok_or_else(|| ToolError::Internal("task manager unavailable".to_string()))?;
+            let view = mgr
+                .status(task_id, tail_lines)
+                .await
+                .ok_or_else(|| ToolError::InvalidInput(format!("task not found: {task_id}")))?;
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&view)
+                    .map_err(|e| ToolError::Internal(e.to_string()))?,
+                path: Some(task_id.to_string()),
+                snapshot_id: None,
+                diff: None,
+            })
+        }
+        "task_cancel" => {
+            let task_id = req_str(args, "task_id")?;
+            let mgr = ctx
+                .tasks
+                .as_ref()
+                .ok_or_else(|| ToolError::Internal("task manager unavailable".to_string()))?;
+            let status = mgr.cancel(task_id).await.map_err(ToolError::InvalidInput)?;
+            Ok(ToolOutcome {
+                text: json!({ "task_id": task_id, "status": status }).to_string(),
+                path: Some(task_id.to_string()),
+                snapshot_id: None,
+                diff: None,
+            })
+        }
+        "list_tasks" => {
+            let mgr = ctx
+                .tasks
+                .as_ref()
+                .ok_or_else(|| ToolError::Internal("task manager unavailable".to_string()))?;
+            let views = mgr.list_tasks().await;
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&json!({ "tasks": views }))
+                    .map_err(|e| ToolError::Internal(e.to_string()))?,
+                path: None,
+                snapshot_id: None,
+                diff: None,
+            })
+        }
+        "system_stats" => {
+            let monitor = ctx
+                .system
+                .as_ref()
+                .ok_or_else(|| ToolError::Internal("system monitor unavailable".to_string()))?;
+            let active_shells = ctx.shells.as_ref().map(|p| p.active_count()).unwrap_or(0);
+            let snap = monitor.snapshot(active_shells);
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&snap)
+                    .map_err(|e| ToolError::Internal(e.to_string()))?,
+                path: None,
+                snapshot_id: None,
+                diff: None,
+            })
+        }
+        "clipboard_read" => {
+            let text = clipboard_read().await.map_err(ToolError::Internal)?;
+            Ok(ToolOutcome {
+                text,
+                path: None,
+                snapshot_id: None,
+                diff: None,
+            })
+        }
+        "clipboard_write" => {
+            if ctx.read_only {
+                return Err(ToolError::ReadOnly);
+            }
+            let text = req_str_allow_empty(args, "text")?;
+            if let Some(guard) = &ctx.guard {
+                guard
+                    .request_approval(
+                        "clipboard_write",
+                        &ctx.route_label,
+                        "clipboard",
+                        "",
+                        &format!("Write {} bytes to host clipboard", text.len()),
+                    )
+                    .await
+                    .map_err(ToolError::Denied)?;
+            }
+            clipboard_write(text.to_string())
+                .await
+                .map_err(ToolError::Internal)?;
+            Ok(ToolOutcome {
+                text: format!("copied {} bytes to clipboard", text.len()),
+                path: Some("clipboard".to_string()),
                 snapshot_id: None,
                 diff: None,
             })
@@ -427,11 +701,11 @@ mod tests {
     fn cached_tools_filters_write_tools_when_read_only() {
         let rw = list_tools(false);
         let ro = list_tools(true);
-        assert_eq!(rw.len(), 6);
-        assert_eq!(ro.len(), 4);
+        assert_eq!(rw.len(), 14);
+        assert_eq!(ro.len(), 9);
         assert!(ro.iter().all(|t| {
             let name = t.get("name").and_then(Value::as_str).unwrap_or("");
-            name != "write_file" && name != "edit_file"
+            !is_write_tool(name)
         }));
     }
 }

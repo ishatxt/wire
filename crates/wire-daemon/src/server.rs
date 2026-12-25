@@ -58,6 +58,9 @@ async fn mcp_global_handler(
         route_label: "global".to_string(),
         undo: Some(Arc::clone(&state.undo)),
         guard: Some(Arc::clone(&state.guard)),
+        shells: Some(Arc::clone(&state.shells)),
+        tasks: Some(Arc::clone(&state.tasks)),
+        system: Some(state.system.clone()),
     };
     handle_mcp_rpc(&state, &body, "global", ctx).await
 }
@@ -102,6 +105,9 @@ async fn mcp_route_handler(
         route_label: required_scope.clone(),
         undo: Some(Arc::clone(&state.undo)),
         guard: Some(Arc::clone(&state.guard)),
+        shells: Some(Arc::clone(&state.shells)),
+        tasks: Some(Arc::clone(&state.tasks)),
+        system: Some(state.system.clone()),
     };
     handle_mcp_rpc(&state, &body, &required_scope, ctx).await
 }

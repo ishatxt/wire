@@ -87,6 +87,30 @@ pub enum WireEvent {
         snapshot_id: String,
         path: String,
     },
+    TaskStarted {
+        id: String,
+        slug: String,
+        command: String,
+    },
+    TaskOutput {
+        id: String,
+        line: String,
+    },
+    TaskFinished {
+        id: String,
+        status: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        exit_code: Option<i32>,
+    },
+    TunnelStatus {
+        mode: String,
+        state: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        public_url: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+        restarts: u32,
+    },
 }
 
 impl WireEvent {
@@ -98,6 +122,10 @@ impl WireEvent {
             WireEvent::ModeChanged { .. } => "mode_changed",
             WireEvent::PanicChanged { .. } => "panic_changed",
             WireEvent::UndoRestored { .. } => "undo_restored",
+            WireEvent::TaskStarted { .. } => "task_started",
+            WireEvent::TaskOutput { .. } => "task_output",
+            WireEvent::TaskFinished { .. } => "task_finished",
+            WireEvent::TunnelStatus { .. } => "tunnel_status",
         }
     }
 }

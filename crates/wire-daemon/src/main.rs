@@ -1,10 +1,12 @@
 mod admin;
+mod metrics;
 mod server;
 mod state;
 
 use admin::build_admin_router;
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
+use metrics::METRICS_SAMPLE_INTERVAL_SECS;
 use serde_json::Value;
 use server::build_mcp_router;
 use state::AppState;
@@ -16,10 +18,10 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tracing_subscriber::EnvFilter;
-use wire_auth::AuthStore;
+use wire_auth::{AuthStore, SECRET_CF_TOKEN, SECRET_NGROK_TOKEN};
 use wire_core::{
-    default_config_path, is_valid_slug, load_config, save_config, RouteConfig, UndoStore,
-    WireConfig, DEFAULT_ADMIN_PORT, DEFAULT_BIND, DEFAULT_MCP_PORT,
+    default_config_path, is_valid_slug, load_config, save_config, RouteConfig, TunnelConfig,
+    TunnelMode, UndoStore, WireConfig, DEFAULT_ADMIN_PORT, DEFAULT_BIND, DEFAULT_MCP_PORT,
 };
 
 #[global_allocator]
@@ -48,6 +50,9 @@ enum Commands {
         mcp_port: u16,
         #[arg(long, default_value_t = DEFAULT_ADMIN_PORT)]
         admin_port: u16,
+        /// Tunnel mode: local | cloudflare-quick | cloudflare-named | ngrok
+        #[arg(long, default_value = "local")]
+        tunnel: String,
         /// Overwrite existing config file
         #[arg(long)]
         force: bool,
@@ -67,7 +72,12 @@ enum Commands {
         #[command(subcommand)]
         action: UndoCmd,
     },
-    /// Start both the MCP HTTP server and local Mission Control dashboard
+    /// Inspect or configure Cloudflare / ngrok tunnels
+    Tunnel {
+        #[command(subcommand)]
+        action: TunnelCmd,
+    },
+    /// Start MCP server, Mission Control dashboard, and tunnel supervisor
     Start,
     /// Ping /health and print uptime, version, and registered routes
     Status,
@@ -79,7 +89,7 @@ enum RouteCmd {
     Add {
         slug: String,
         path: PathBuf,
-        /// Disallow write_file and edit_file on this route
+        /// Disallow write_file, edit_file, shell, tasks, and clipboard writes
         #[arg(long)]
         read_only: bool,
         /// Optional human-readable description
@@ -119,6 +129,23 @@ enum UndoCmd {
     Restore { snapshot_id: String },
 }
 
+#[derive(Subcommand)]
+enum TunnelCmd {
+    /// Show configured tunnel mode, domain, and live status (if running)
+    Status,
+    /// Configure tunnel mode and store tokens encrypted in vault.enc
+    Set {
+        /// local | cloudflare-quick | cloudflare-named | ngrok
+        mode: String,
+        /// Optional Cloudflare tunnel token or ngrok authtoken (stored encrypted)
+        #[arg(long)]
+        token: Option<String>,
+        /// Optional public hostname or reserved ngrok domain
+        #[arg(long)]
+        domain: Option<String>,
+    },
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
@@ -134,27 +161,44 @@ async fn main() -> Result<()> {
         Commands::Init {
             mcp_port,
             admin_port,
+            tunnel,
             force,
-        } => cmd_init(&cfg_path, mcp_port, admin_port, force),
+        } => cmd_init(&cfg_path, mcp_port, admin_port, &tunnel, force),
         Commands::Route { action } => cmd_route(&cfg_path, action),
         Commands::Key { action } => cmd_key(action),
         Commands::Undo { action } => cmd_undo(action),
+        Commands::Tunnel { action } => cmd_tunnel(&cfg_path, action).await,
         Commands::Start => cmd_start(&cfg_path).await,
         Commands::Status => cmd_status(&cfg_path).await,
     }
 }
 
-fn cmd_init(cfg_path: &Path, mcp_port: u16, admin_port: u16, force: bool) -> Result<()> {
+fn cmd_init(
+    cfg_path: &Path,
+    mcp_port: u16,
+    admin_port: u16,
+    tunnel_raw: &str,
+    force: bool,
+) -> Result<()> {
     if cfg_path.exists() && !force {
         bail!(
             "config already exists at {} (pass --force to overwrite)",
             cfg_path.display()
         );
     }
+    let Some(tunnel_mode) = TunnelMode::parse_mode(tunnel_raw) else {
+        bail!(
+            "invalid tunnel mode '{tunnel_raw}': use local, cloudflare-quick, cloudflare-named, or ngrok"
+        );
+    };
 
     let cfg = WireConfig {
         mcp_port,
         admin_port,
+        tunnel: TunnelConfig {
+            mode: tunnel_mode,
+            domain: None,
+        },
         ..WireConfig::default()
     };
     save_config(cfg_path, &cfg)?;
@@ -162,6 +206,7 @@ fn cmd_init(cfg_path: &Path, mcp_port: u16, admin_port: u16, force: bool) -> Res
     println!("initialized wire config at {}", cfg_path.display());
     println!("  mcp_port:   {}", cfg.mcp_port);
     println!("  admin_port: {}", cfg.admin_port);
+    println!("  tunnel:     {}", cfg.tunnel.mode.as_str());
     println!("  root:       {}", cfg.default_root.display());
     println!("  mode:       {:?}", cfg.sensitive_mode);
     println!("  guard:      {:?}", cfg.guard_mode);
@@ -303,6 +348,81 @@ fn cmd_undo(action: UndoCmd) -> Result<()> {
     Ok(())
 }
 
+async fn cmd_tunnel(cfg_path: &Path, action: TunnelCmd) -> Result<()> {
+    match action {
+        TunnelCmd::Status => {
+            let cfg = load_config(cfg_path)?;
+            let auth = AuthStore::open_default()?;
+            let admin_target = format!("127.0.0.1:{}", cfg.admin_port);
+            if let Ok(live) = fetch_json_path(&admin_target, "/api/tunnel").await {
+                let mode = live.get("mode").and_then(Value::as_str).unwrap_or("local");
+                let state = live.get("state").and_then(Value::as_str).unwrap_or("unknown");
+                let url = live.get("public_url").and_then(Value::as_str).unwrap_or("—");
+                let restarts = live.get("restarts").and_then(Value::as_u64).unwrap_or(0);
+                println!("tunnel:   {mode} [{state}] (restarts: {restarts})");
+                println!("url:      {url}");
+                if let Some(hint) = live.get("binary_hint").and_then(Value::as_str) {
+                    println!("hint:     {hint}");
+                }
+                if let Some(err) = live.get("error").and_then(Value::as_str) {
+                    println!("error:    {err}");
+                }
+            } else {
+                println!("tunnel mode:     {} (daemon not running)", cfg.tunnel.mode.as_str());
+                println!(
+                    "domain:          {}",
+                    cfg.tunnel.domain.as_deref().unwrap_or("none")
+                );
+                println!("cf token saved:  {}", auth.has_secret(SECRET_CF_TOKEN));
+                println!("ngrok saved:     {}", auth.has_secret(SECRET_NGROK_TOKEN));
+            }
+            Ok(())
+        }
+        TunnelCmd::Set {
+            mode,
+            token,
+            domain,
+        } => {
+            let Some(parsed) = TunnelMode::parse_mode(&mode) else {
+                bail!(
+                    "invalid tunnel mode '{mode}': use local, cloudflare-quick, cloudflare-named, or ngrok"
+                );
+            };
+            let mut cfg = load_config(cfg_path)?;
+            cfg.tunnel = TunnelConfig {
+                mode: parsed,
+                domain: domain
+                    .map(|d| d.trim().to_string())
+                    .filter(|d| !d.is_empty()),
+            };
+            save_config(cfg_path, &cfg)?;
+
+            if let Some(raw_token) = token.as_deref() {
+                let auth = AuthStore::open_default()?;
+                match parsed {
+                    TunnelMode::CloudflareNamed => {
+                        auth.set_secret(SECRET_CF_TOKEN, raw_token)?;
+                        println!("stored encrypted Cloudflare tunnel token in vault.enc");
+                    }
+                    TunnelMode::Ngrok => {
+                        auth.set_secret(SECRET_NGROK_TOKEN, raw_token)?;
+                        println!("stored encrypted ngrok authtoken in vault.enc");
+                    }
+                    _ => {
+                        println!("note: --token is only used for cloudflare-named or ngrok modes");
+                    }
+                }
+            }
+
+            println!("tunnel set to {}", parsed.as_str());
+            if let Some(d) = &cfg.tunnel.domain {
+                println!("  domain: {d}");
+            }
+            Ok(())
+        }
+    }
+}
+
 async fn cmd_start(cfg_path: &Path) -> Result<()> {
     let cfg = load_config(cfg_path)?;
     let mcp_bind = format_host_port(&cfg.bind, cfg.mcp_port);
@@ -319,10 +439,13 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
     let active_keys = auth.active_key_count();
     let mode = cfg.sensitive_mode;
     let guard_mode = cfg.guard_mode;
+    let tunnel_mode = cfg.tunnel.mode.as_str();
 
     let state = Arc::new(AppState::new(cfg, cfg_path.to_path_buf(), auth, undo));
+    state.tunnel.start();
+
     let mcp_app = build_mcp_router(Arc::clone(&state));
-    let admin_app = build_admin_router(state);
+    let admin_app = build_admin_router(Arc::clone(&state));
 
     let mcp_listener = TcpListener::bind(mcp_addr)
         .await
@@ -332,15 +455,17 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
         .with_context(|| format!("failed to bind Admin dashboard at {admin_addr}"))?;
 
     tracing::info!(
-        "wire v{} started (routes: {route_count}, keys: {active_keys}, mode: {mode:?}, guard: {guard_mode:?})",
+        "wire v{} started (routes: {route_count}, keys: {active_keys}, mode: {mode:?}, guard: {guard_mode:?}, tunnel: {tunnel_mode})",
         env!("CARGO_PKG_VERSION")
     );
     tracing::info!("MCP endpoint:      http://{mcp_addr}/mcp");
     tracing::info!("Mission Control:   http://{admin_addr}/");
 
-    let (shutdown_tx, shutdown_rx_mcp) = tokio::sync::watch::channel(false);
-    let mut shutdown_rx_admin = shutdown_tx.subscribe();
-    let mut rx_mcp = shutdown_rx_mcp;
+    let (shutdown_tx, mut rx_mcp) = tokio::sync::watch::channel(false);
+    let mut rx_admin = shutdown_tx.subscribe();
+    let rx_metrics = shutdown_tx.subscribe();
+
+    let metrics_task = spawn_metrics_sampler(Arc::clone(&state), rx_metrics);
 
     let mcp_task = tokio::spawn(async move {
         axum::serve(mcp_listener, mcp_app)
@@ -357,8 +482,8 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
     let admin_task = tokio::spawn(async move {
         axum::serve(admin_listener, admin_app)
             .with_graceful_shutdown(async move {
-                while !*shutdown_rx_admin.borrow() {
-                    if shutdown_rx_admin.changed().await.is_err() {
+                while !*rx_admin.borrow() {
+                    if rx_admin.changed().await.is_err() {
                         break;
                     }
                 }
@@ -368,12 +493,47 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
 
     shutdown_signal().await;
     let _ = shutdown_tx.send(true);
+    state.tunnel.shutdown();
+    state.tasks.cancel_all().await;
+    state.shells.kill_all().await;
 
     let (mcp_res, admin_res) = tokio::join!(mcp_task, admin_task);
+    let _ = metrics_task.await;
     mcp_res.context("MCP server task panicked")??;
     admin_res.context("Admin server task panicked")??;
 
     Ok(())
+}
+
+fn spawn_metrics_sampler(
+    state: Arc<AppState>,
+    mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_secs(METRICS_SAMPLE_INTERVAL_SECS));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                _ = ticker.tick() => {
+                    let (cpu_pct, sys_ram_mb, proc_ram_mb) = state.system.sample_cpu_ram();
+                    let active_tasks = state.tasks.running_count().await;
+                    state.metrics.record_sample(
+                        state.events.total_requests(),
+                        state.events.avg_latency_ms(),
+                        cpu_pct,
+                        sys_ram_mb,
+                        proc_ram_mb,
+                        active_tasks,
+                    );
+                }
+                _ = shutdown_rx.changed() => {
+                    if *shutdown_rx.borrow() {
+                        break;
+                    }
+                }
+            }
+        }
+    })
 }
 
 async fn cmd_status(cfg_path: &Path) -> Result<()> {
@@ -394,7 +554,7 @@ async fn cmd_status(cfg_path: &Path) -> Result<()> {
     };
     let target = format_host_port(connect_host, cfg.mcp_port);
 
-    match fetch_health(&target).await {
+    match fetch_json_path(&target, "/health").await {
         Ok(health) => {
             let status = health
                 .get("status")
@@ -415,6 +575,7 @@ async fn cmd_status(cfg_path: &Path) -> Result<()> {
             println!("wire status: {status} (v{version}, uptime {uptime}s, guard {guard})");
             println!("MCP:         http://{target}/mcp");
             println!("dashboard:   http://127.0.0.1:{}/", cfg.admin_port);
+            println!("tunnel:      {}", cfg.tunnel.mode.as_str());
             println!("routes:      {}", cfg.routes.len());
             for (slug, route) in &cfg.routes {
                 let mode = if route.read_only { "ro" } else { "rw" };
@@ -436,13 +597,13 @@ fn format_host_port(host: &str, port: u16) -> String {
     }
 }
 
-async fn fetch_health(target: &str) -> Result<Value> {
+async fn fetch_json_path(target: &str, path: &str) -> Result<Value> {
     let mut stream = tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(target))
         .await
         .context("connection timed out")?
         .context("connection refused")?;
 
-    let req = format!("GET /health HTTP/1.0\r\nHost: {target}\r\nConnection: close\r\n\r\n");
+    let req = format!("GET {path} HTTP/1.0\r\nHost: {target}\r\nConnection: close\r\n\r\n");
     stream.write_all(req.as_bytes()).await?;
 
     let mut raw = Vec::new();
@@ -450,13 +611,13 @@ async fn fetch_health(target: &str) -> Result<Value> {
         .await
         .context("read timed out")??;
 
-    let text = String::from_utf8(raw).context("non-UTF-8 health response")?;
+    let text = String::from_utf8(raw).context("non-UTF-8 response")?;
     let body = text
         .split_once("\r\n\r\n")
         .or_else(|| text.split_once("\n\n"))
         .map(|(_, b)| b)
         .unwrap_or("");
-    serde_json::from_str(body).context("invalid JSON in /health response")
+    serde_json::from_str(body).context("invalid JSON response")
 }
 
 async fn shutdown_signal() {

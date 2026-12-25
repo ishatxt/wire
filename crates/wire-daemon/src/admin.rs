@@ -1,3 +1,4 @@
+use crate::metrics::{MAX_METRICS_BUCKETS, METRICS_SAMPLE_INTERVAL_SECS};
 use crate::state::AppState;
 use axum::{
     extract::{Path, State},
@@ -18,8 +19,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
+use wire_auth::{SECRET_CF_TOKEN, SECRET_NGROK_TOKEN};
 use wire_core::{
-    is_valid_slug, save_config, GuardMode, RouteConfig, SensitiveMode, WireEvent,
+    is_valid_slug, save_config, GuardMode, RouteConfig, SensitiveMode, TunnelConfig, TunnelMode,
+    WireEvent,
 };
 
 const DASHBOARD_HTML: &str = include_str!("../assets/dashboard.html");
@@ -28,6 +31,11 @@ pub fn build_admin_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/", get(dashboard_handler))
         .route("/api/stats", get(stats_handler))
+        .route("/api/metrics/history", get(metrics_history_handler))
+        .route("/api/system", get(system_handler))
+        .route("/api/tasks", get(tasks_list_handler))
+        .route("/api/tasks/{id}/cancel", post(tasks_cancel_handler))
+        .route("/api/tunnel", get(tunnel_get_handler).post(tunnel_set_handler))
         .route("/api/events", get(events_sse_handler))
         .route("/api/events/recent", get(events_recent_handler))
         .route("/api/routes", get(routes_list_handler).post(routes_add_handler))
@@ -79,6 +87,11 @@ async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse 
     let cfg = state.config.read().await;
     let guard_mode = state.guard.mode().await;
     let pending_count = state.guard.list_pending().len();
+    let running_tasks = state.tasks.running_count().await;
+    let tunnel = state.tunnel.status().await;
+    let process_ram_mb = state.system.process_ram_mb();
+    let tunnel_state = tunnel.state.as_str().to_string();
+    let public_url = tunnel.public_url.clone();
     Json(json!({
         "name": "wire",
         "version": env!("CARGO_PKG_VERSION"),
@@ -90,12 +103,127 @@ async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse 
         "keys_count": state.auth.active_key_count(),
         "snapshots_count": state.undo.count_snapshots(),
         "pending_approvals": pending_count,
+        "running_tasks": running_tasks,
+        "active_shells": state.shells.active_count(),
         "total_requests": state.events.total_requests(),
         "avg_latency_ms": state.events.avg_latency_ms(),
+        "process_ram_mb": process_ram_mb,
         "sensitive_mode": cfg.sensitive_mode,
         "guard_mode": guard_mode,
         "panic": state.auth.is_panic(),
+        "tunnel_state": tunnel_state,
+        "public_url": public_url,
+        "tunnel": tunnel,
     }))
+}
+
+async fn metrics_history_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let buckets = state.metrics.snapshot();
+    Json(json!({
+        "buckets": buckets,
+        "interval_secs": METRICS_SAMPLE_INTERVAL_SECS,
+        "max_buckets": MAX_METRICS_BUCKETS,
+    }))
+}
+
+async fn system_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let snap = state.system.snapshot(state.shells.active_count());
+    Json(snap)
+}
+
+async fn tasks_list_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let tasks = state.tasks.list_tasks().await;
+    Json(json!({ "tasks": tasks }))
+}
+
+async fn tasks_cancel_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+
+    match state.tasks.cancel(&id).await {
+        Ok(status) => Json(json!({ "id": id, "status": status })).into_response(),
+        Err(err) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+async fn tunnel_get_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    Json(state.tunnel.status().await)
+}
+
+#[derive(Deserialize)]
+struct SetTunnelReq {
+    mode: TunnelMode,
+    #[serde(default)]
+    domain: Option<String>,
+    #[serde(default)]
+    token: Option<String>,
+}
+
+async fn tunnel_set_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<SetTunnelReq>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+
+    if let Some(raw_token) = req.token.as_deref() {
+        let trimmed = raw_token.trim();
+        if !trimmed.is_empty() {
+            let secret_name = match req.mode {
+                TunnelMode::CloudflareNamed => Some(SECRET_CF_TOKEN),
+                TunnelMode::Ngrok => Some(SECRET_NGROK_TOKEN),
+                _ => None,
+            };
+            if let Some(name) = secret_name {
+                if let Err(err) = state.auth.set_secret(name, trimmed) {
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(json!({ "error": format!("failed to store tunnel token: {err}") })),
+                    )
+                        .into_response();
+                }
+            }
+        }
+    }
+
+    let cleaned_domain = req
+        .domain
+        .map(|d| d.trim().to_string())
+        .filter(|d| !d.is_empty());
+    let next_cfg = TunnelConfig {
+        mode: req.mode,
+        domain: cleaned_domain,
+    };
+
+    {
+        let mut cfg = state.config.write().await;
+        cfg.tunnel = next_cfg.clone();
+        if let Err(err) = save_config(&state.config_path, &cfg) {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": format!("failed to save config: {err}") })),
+            )
+                .into_response();
+        }
+    }
+
+    state.tunnel.reconfigure(next_cfg);
+    // Give supervisor a brief moment to emit initial state transition for snappy UI feedback.
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    Json(state.tunnel.status().await).into_response()
 }
 
 async fn events_recent_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
@@ -509,7 +637,61 @@ async fn panic_handler(
     state.auth.set_panic(next);
     if next {
         state.guard.deny_all();
+        state.tasks.cancel_all().await;
+        state.shells.kill_all().await;
     }
     state.events.publish(WireEvent::PanicChanged { panic: next });
     Json(json!({ "panic": next })).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use wire_auth::AuthStore;
+    use wire_core::{UndoStore, WireConfig};
+
+    #[tokio::test]
+    async fn metrics_history_endpoint_returns_bounded_buckets_json() {
+        let dir = tempdir().unwrap();
+        let cfg = WireConfig::default();
+        let auth = Arc::new(
+            AuthStore::open(
+                &dir.path().join("master.key"),
+                &dir.path().join("vault.enc"),
+            )
+            .unwrap(),
+        );
+        let undo = Arc::new(UndoStore::new(dir.path().join("history")));
+        let state = Arc::new(AppState::new(cfg, dir.path().join("config.json"), auth, undo));
+        state.metrics.record_sample(12, 2.3, 14.5, 4096.0, 4.9, 1);
+
+        let app = build_admin_router(Arc::clone(&state));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        let req = format!(
+            "GET /api/metrics/history HTTP/1.0\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+        );
+        stream.write_all(req.as_bytes()).await.unwrap();
+        let mut raw = Vec::new();
+        stream.read_to_end(&mut raw).await.unwrap();
+        server.abort();
+
+        let text = String::from_utf8(raw).unwrap();
+        assert!(text.starts_with("HTTP/1.0 200") || text.starts_with("HTTP/1.1 200"));
+        let (_, body) = text.split_once("\r\n\r\n").unwrap();
+        let parsed: Value = serde_json::from_str(body).unwrap();
+        let buckets = parsed.get("buckets").and_then(Value::as_array).unwrap();
+        assert_eq!(buckets.len(), 1);
+        assert_eq!(buckets[0]["requests_count"], 12);
+        assert_eq!(buckets[0]["active_tasks"], 1);
+        assert_eq!(parsed["max_buckets"], MAX_METRICS_BUCKETS);
+    }
 }

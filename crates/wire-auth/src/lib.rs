@@ -8,7 +8,7 @@ use chrono::{DateTime, Duration, Utc};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -110,8 +110,14 @@ pub struct CreatedApiKey {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct VaultData {
+    #[serde(default)]
     keys: Vec<ApiKeyRecord>,
+    #[serde(default)]
+    secrets: BTreeMap<String, String>,
 }
+
+pub const SECRET_CF_TOKEN: &str = "tunnel_cloudflare_token";
+pub const SECRET_NGROK_TOKEN: &str = "tunnel_ngrok_token";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidatedKey {
@@ -257,6 +263,45 @@ impl AuthStore {
         }
 
         Ok(view)
+    }
+
+    pub fn set_secret(&self, name: &str, value: &str) -> Result<(), AuthError> {
+        let trimmed = value.trim();
+        let mut guard = match self.data.write() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        if trimmed.is_empty() {
+            guard.secrets.remove(name);
+        } else {
+            guard.secrets.insert(name.to_string(), trimmed.to_string());
+        }
+        self.persist_locked(&guard)
+    }
+
+    pub fn get_secret(&self, name: &str) -> Option<String> {
+        let guard = match self.data.read() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        guard.secrets.get(name).cloned()
+    }
+
+    pub fn has_secret(&self, name: &str) -> bool {
+        let guard = match self.data.read() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        guard.secrets.contains_key(name)
+    }
+
+    pub fn delete_secret(&self, name: &str) -> Result<(), AuthError> {
+        let mut guard = match self.data.write() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        guard.secrets.remove(name);
+        self.persist_locked(&guard)
     }
 
     /// Validate a bearer/query token against panic lock, revocation, expiry, and route scope.

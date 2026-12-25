@@ -57,6 +57,47 @@ pub enum GuardMode {
     Guarded,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum TunnelMode {
+    #[default]
+    Local,
+    CloudflareQuick,
+    CloudflareNamed,
+    Ngrok,
+}
+
+impl TunnelMode {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TunnelMode::Local => "local",
+            TunnelMode::CloudflareQuick => "cloudflare-quick",
+            TunnelMode::CloudflareNamed => "cloudflare-named",
+            TunnelMode::Ngrok => "ngrok",
+        }
+    }
+
+    pub fn parse_mode(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "local" => Some(TunnelMode::Local),
+            "cloudflare-quick" | "cf-quick" => Some(TunnelMode::CloudflareQuick),
+            "cloudflare-named" | "cf-named" => Some(TunnelMode::CloudflareNamed),
+            "ngrok" => Some(TunnelMode::Ngrok),
+            _ => None,
+        }
+    }
+}
+
+/// Non-secret tunnel configuration stored in `config.json`.
+/// Tokens live exclusively inside `wire-auth`'s AES-256-GCM encrypted `vault.enc`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct TunnelConfig {
+    pub mode: TunnelMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RouteConfig {
     pub path: PathBuf,
@@ -78,6 +119,7 @@ pub struct WireConfig {
     pub allow_all_partitions: bool,
     pub sensitive_mode: SensitiveMode,
     pub guard_mode: GuardMode,
+    pub tunnel: TunnelConfig,
     pub routes: BTreeMap<String, RouteConfig>,
 }
 
@@ -94,6 +136,7 @@ impl Default for WireConfig {
             allow_all_partitions: false,
             sensitive_mode: SensitiveMode::Strict,
             guard_mode: GuardMode::Turbo,
+            tunnel: TunnelConfig::default(),
             routes: BTreeMap::new(),
         }
     }

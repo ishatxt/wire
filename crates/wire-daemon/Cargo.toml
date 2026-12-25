@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
+chrono.workspace = true
 clap.workspace = true
 mimalloc.workspace = true
 serde.workspace = true
@@ -23,6 +24,7 @@ tracing-subscriber.workspace = true
 wire-auth = { path = "../wire-auth" }
 wire-core = { path = "../wire-core" }
 wire-tools = { path = "../wire-tools" }
+wire-tunnel = { path = "../wire-tunnel" }
 
 [dev-dependencies]
 tempfile.workspace = true
