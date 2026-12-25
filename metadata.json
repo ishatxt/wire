@@ -1,0 +1,6 @@
+{
+  "name": "wire",
+  "description": "Ultra-fast, lightweight, always-on Rust MCP device controller (Milestone 1: Speed Core + CI).",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

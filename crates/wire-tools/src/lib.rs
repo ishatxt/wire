@@ -1,0 +1,373 @@
+mod diff;
+mod fs_ops;
+mod search;
+
+use serde_json::{json, Value};
+use std::sync::OnceLock;
+use thiserror::Error;
+use wire_core::{AccessScope, JailError, SecretError, SensitiveMode};
+
+pub use diff::unified_diff;
+pub use fs_ops::{edit_file, list_dir, read_file, write_file};
+pub use search::{glob_files, search_files, SearchParams};
+
+#[derive(Debug, Error)]
+pub enum ToolError {
+    #[error("{0}")]
+    Jail(#[from] JailError),
+    #[error("{0}")]
+    Secret(#[from] SecretError),
+    #[error("route is read-only; write operations are disabled")]
+    ReadOnly,
+    #[error("unknown tool: {0}")]
+    UnknownTool(String),
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("{0}")]
+    Internal(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct ToolContext {
+    pub scope: AccessScope,
+    pub sensitive_mode: SensitiveMode,
+    pub read_only: bool,
+}
+
+fn tool_def(name: &str, description: &str, input_schema: Value) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": input_schema,
+    })
+}
+
+fn build_all_tools() -> Vec<Value> {
+    vec![
+        tool_def(
+            "read_file",
+            "Read a UTF-8 file inside the workspace with optional 1-based line range and automatic truncation.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "File path (relative to root or absolute within jail)." },
+                    "start_line": { "type": "integer", "minimum": 1, "description": "Optional 1-based starting line." },
+                    "end_line": { "type": "integer", "minimum": 1, "description": "Optional 1-based inclusive ending line." }
+                },
+                "required": ["path"]
+            }),
+        ),
+        tool_def(
+            "edit_file",
+            "Exact-match search-and-replace returning a compact unified diff (atomic write).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Target file path." },
+                    "old_str": { "type": "string", "description": "Exact text to replace." },
+                    "new_str": { "type": "string", "description": "Replacement text." },
+                    "replace_all": { "type": "boolean", "default": false, "description": "Replace all occurrences instead of requiring a unique match." }
+                },
+                "required": ["path", "old_str", "new_str"]
+            }),
+        ),
+        tool_def(
+            "write_file",
+            "Atomically write a file (temp file + rename), creating parent directories if needed.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Target file path." },
+                    "content": { "type": "string", "description": "Full UTF-8 file contents." }
+                },
+                "required": ["path", "content"]
+            }),
+        ),
+        tool_def(
+            "list_dir",
+            "List directory entries respecting .gitignore.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "default": ".", "description": "Directory path." },
+                    "max_entries": { "type": "integer", "default": 200, "minimum": 1, "maximum": 2000 },
+                    "show_hidden": { "type": "boolean", "default": false }
+                }
+            }),
+        ),
+        tool_def(
+            "search_files",
+            "Parallel ripgrep-speed text search respecting .gitignore and skipping binary/sensitive files.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Literal text or regex pattern to find." },
+                    "path": { "type": "string", "default": ".", "description": "Directory or file to search." },
+                    "case_sensitive": { "type": "boolean", "default": false },
+                    "regex": { "type": "boolean", "default": false, "description": "Interpret query as a regular expression." },
+                    "glob": { "type": "string", "description": "Optional glob filter (e.g. '*.rs')." },
+                    "max_results": { "type": "integer", "default": 100, "minimum": 1, "maximum": 500 }
+                },
+                "required": ["query"]
+            }),
+        ),
+        tool_def(
+            "glob_files",
+            "Fast file path pattern matching respecting .gitignore and skipping sensitive files.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "pattern": { "type": "string", "description": "Glob pattern (e.g. '**/*.rs', 'Cargo.toml')." },
+                    "path": { "type": "string", "default": ".", "description": "Base directory to scan." },
+                    "max_results": { "type": "integer", "default": 200, "minimum": 1, "maximum": 2000 }
+                },
+                "required": ["pattern"]
+            }),
+        ),
+    ]
+}
+
+fn is_write_tool(name: &str) -> bool {
+    matches!(name, "write_file" | "edit_file")
+}
+
+/// Return the cached MCP `tools` array for instant zero-allocation `tools/list` responses.
+pub fn cached_tools_value(read_only: bool) -> &'static Value {
+    static RW_CACHE: OnceLock<Value> = OnceLock::new();
+    static RO_CACHE: OnceLock<Value> = OnceLock::new();
+
+    if read_only {
+        RO_CACHE.get_or_init(|| {
+            let filtered: Vec<Value> = build_all_tools()
+                .into_iter()
+                .filter(|t| !t.get("name").and_then(Value::as_str).is_some_and(is_write_tool))
+                .collect();
+            json!({ "tools": filtered })
+        })
+    } else {
+        RW_CACHE.get_or_init(|| json!({ "tools": build_all_tools() }))
+    }
+}
+
+pub fn list_tools(read_only: bool) -> Vec<Value> {
+    cached_tools_value(read_only)
+        .get("tools")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+}
+
+pub async fn call_tool(ctx: &ToolContext, name: &str, args: &Value) -> Result<String, ToolError> {
+    match name {
+        "read_file" => {
+            let path = req_str(args, "path")?;
+            let start_line = opt_usize(args, "start_line");
+            let end_line = opt_usize(args, "end_line");
+            read_file(ctx, path, start_line, end_line).await
+        }
+        "edit_file" => {
+            let path = req_str(args, "path")?;
+            let old_str = req_str(args, "old_str")?;
+            let new_str = req_str_allow_empty(args, "new_str")?;
+            let replace_all = opt_bool(args, "replace_all", false);
+            edit_file(ctx, path, old_str, new_str, replace_all).await
+        }
+        "write_file" => {
+            let path = req_str(args, "path")?;
+            let content = req_str_allow_empty(args, "content")?;
+            write_file(ctx, path, content).await
+        }
+        "list_dir" => {
+            let path = opt_str(args, "path").unwrap_or(".");
+            let max_entries = opt_usize(args, "max_entries");
+            let show_hidden = opt_bool(args, "show_hidden", false);
+            list_dir(ctx, path, max_entries, show_hidden).await
+        }
+        "search_files" => {
+            let query = req_str(args, "query")?;
+            let path = opt_str(args, "path").unwrap_or(".");
+            let params = SearchParams {
+                query,
+                path,
+                case_sensitive: opt_bool(args, "case_sensitive", false),
+                use_regex: opt_bool(args, "regex", false),
+                max_results: opt_usize(args, "max_results"),
+                glob: opt_str(args, "glob"),
+            };
+            search_files(ctx, params).await
+        }
+        "glob_files" => {
+            let pattern = req_str(args, "pattern")?;
+            let path = opt_str(args, "path").unwrap_or(".");
+            let max_results = opt_usize(args, "max_results");
+            glob_files(ctx, pattern, path, max_results).await
+        }
+        other => Err(ToolError::UnknownTool(other.to_string())),
+    }
+}
+
+fn req_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, ToolError> {
+    let val = req_str_allow_empty(args, key)?;
+    if val.is_empty() {
+        return Err(ToolError::InvalidInput(format!(
+            "parameter '{key}' must not be empty"
+        )));
+    }
+    Ok(val)
+}
+
+fn req_str_allow_empty<'a>(args: &'a Value, key: &str) -> Result<&'a str, ToolError> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| ToolError::InvalidInput(format!("missing string parameter '{key}'")))
+}
+
+fn opt_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str)
+}
+
+fn opt_bool(args: &Value, key: &str, default: bool) -> bool {
+    args.get(key).and_then(Value::as_bool).unwrap_or(default)
+}
+
+fn opt_usize(args: &Value, key: &str) -> Option<usize> {
+    args.get(key)
+        .and_then(Value::as_u64)
+        .and_then(|v| usize::try_from(v).ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::tempdir;
+
+    fn test_ctx(root: &std::path::Path, read_only: bool) -> ToolContext {
+        ToolContext {
+            scope: AccessScope::Jailed {
+                slug: "test".to_string(),
+                root: root.to_path_buf(),
+            },
+            sensitive_mode: SensitiveMode::Strict,
+            read_only,
+        }
+    }
+
+    #[tokio::test]
+    async fn edit_file_returns_compact_unified_diff() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("app.rs");
+        fs::write(&file, "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n").unwrap();
+
+        let ctx = test_ctx(dir.path(), false);
+        let res = edit_file(&ctx, "app.rs", "let x = 1;", "let x = 42;", false)
+            .await
+            .unwrap();
+
+        assert!(res.contains("--- a/app.rs"));
+        assert!(res.contains("+++ b/app.rs"));
+        assert!(res.contains("-    let x = 1;"));
+        assert!(res.contains("+    let x = 42;"));
+        let updated = fs::read_to_string(&file).unwrap();
+        assert!(updated.contains("let x = 42;"));
+    }
+
+    #[tokio::test]
+    async fn edit_file_rejects_ambiguous_and_readonly() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("dup.txt");
+        fs::write(&file, "foo\nfoo\n").unwrap();
+
+        let rw = test_ctx(dir.path(), false);
+        assert!(edit_file(&rw, "dup.txt", "foo", "bar", false).await.is_err());
+
+        let ro = test_ctx(dir.path(), true);
+        assert!(matches!(
+            edit_file(&ro, "dup.txt", "foo", "bar", true).await,
+            Err(ToolError::ReadOnly)
+        ));
+    }
+
+    #[tokio::test]
+    async fn write_and_read_file_with_range_and_secret_block() {
+        let dir = tempdir().unwrap();
+        let ctx = test_ctx(dir.path(), false);
+
+        write_file(&ctx, "nested/notes.txt", "l1\nl2\nl3\nl4\n")
+            .await
+            .unwrap();
+        let ranged = read_file(&ctx, "nested/notes.txt", Some(2), Some(3))
+            .await
+            .unwrap();
+        assert!(ranged.contains("2: l2"));
+        assert!(ranged.contains("3: l3"));
+        assert!(!ranged.contains("1: l1"));
+
+        fs::write(dir.path().join(".env"), "TOP_SECRET=abc\n").unwrap();
+        assert!(matches!(
+            read_file(&ctx, ".env", None, None).await,
+            Err(ToolError::Secret(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn search_files_respects_gitignore_and_skips_secrets_and_binaries() {
+        let dir = tempdir().unwrap();
+        fs::create_dir_all(dir.path().join(".git")).unwrap();
+        fs::write(dir.path().join(".gitignore"), "ignored.log\n").unwrap();
+        fs::write(dir.path().join("main.rs"), "fn needle() {}\n").unwrap();
+        fs::write(dir.path().join("ignored.log"), "needle in ignored\n").unwrap();
+        fs::write(dir.path().join(".env"), "KEY=needle_secret\n").unwrap();
+        fs::write(dir.path().join("bin.dat"), b"needle\0\x01\x02").unwrap();
+
+        let ctx = test_ctx(dir.path(), true);
+        let out = search_files(
+            &ctx,
+            SearchParams {
+                query: "needle",
+                path: ".",
+                case_sensitive: false,
+                use_regex: false,
+                max_results: Some(20),
+                glob: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert!(out.contains("main.rs:1: fn needle() {}"));
+        assert!(!out.contains("ignored.log"));
+        assert!(!out.contains(".env"));
+        assert!(!out.contains("bin.dat"));
+    }
+
+    #[tokio::test]
+    async fn glob_files_matches_extension_and_skips_env() {
+        let dir = tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("src")).unwrap();
+        fs::write(dir.path().join("src/lib.rs"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+        fs::write(dir.path().join(".env.local"), "").unwrap();
+
+        let ctx = test_ctx(dir.path(), true);
+        let rs = glob_files(&ctx, "*.rs", ".", None).await.unwrap();
+        assert_eq!(rs, "src/lib.rs");
+
+        let env = glob_files(&ctx, ".env*", ".", None).await.unwrap();
+        assert!(env.contains("no files matching"));
+    }
+
+    #[test]
+    fn cached_tools_filters_write_tools_when_read_only() {
+        let rw = list_tools(false);
+        let ro = list_tools(true);
+        assert_eq!(rw.len(), 6);
+        assert_eq!(ro.len(), 4);
+        assert!(ro.iter().all(|t| {
+            let name = t.get("name").and_then(Value::as_str).unwrap_or("");
+            name != "write_file" && name != "edit_file"
+        }));
+    }
+}
