@@ -13,8 +13,8 @@ pub const BG_ELEVATED: Color32 = Color32::from_rgb(0x18, 0x18, 0x1D);
 pub const BG_HOVER: Color32 = Color32::from_rgb(0x21, 0x21, 0x28);
 
 pub const BORDER_SUBTLE: Color32 = Color32::from_rgba_premultiplied(23, 23, 26, 255);
-pub const BORDER_SPECULAR: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 24);
-pub const BORDER_STRONG: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 48);
+pub const BORDER_SPECULAR: Color32 = Color32::from_rgba_premultiplied(24, 24, 24, 24);
+pub const BORDER_STRONG: Color32 = Color32::from_rgba_premultiplied(48, 48, 48, 48);
 
 pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF5, 0xF5, 0xF7);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x8E, 0x8E, 0x98);
@@ -24,8 +24,8 @@ pub const TEXT_DIM: Color32 = Color32::from_rgb(0x52, 0x52, 0x5B);
 pub const ACCENT_WHITE: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
 pub const ACCENT_INK: Color32 = Color32::from_rgb(0x05, 0x05, 0x06);
 pub const ACCENT_PEARL: Color32 = Color32::from_rgb(0xF2, 0xB5, 0xD4);
-pub const ACCENT_PEARL_GLOW: Color32 = Color32::from_rgba_unmultiplied(0xE8, 0xA2, 0xC6, 38);
-pub const ACCENT_PEARL_BORDER: Color32 = Color32::from_rgba_unmultiplied(0xF2, 0xB5, 0xD4, 96);
+pub const ACCENT_PEARL_GLOW: Color32 = Color32::from_rgba_premultiplied(35, 24, 30, 38);
+pub const ACCENT_PEARL_BORDER: Color32 = Color32::from_rgba_premultiplied(91, 68, 80, 96);
 
 // Muted semantic telemetry colors
 pub const STATUS_EMERALD: Color32 = Color32::from_rgb(0x34, 0xD3, 0x99);
@@ -41,37 +41,37 @@ pub fn apply_theme(ctx: &Context) {
     visuals.extreme_bg_color = BG_OBSIDIAN;
     visuals.faint_bg_color = BG_CARD;
     visuals.code_bg_color = BG_OBSIDIAN;
-    visuals.window_stroke = Stroke::new(1.0, BORDER_SPECULAR);
+    visuals.window_stroke = Stroke::new(1.0_f32, BORDER_SPECULAR);
     visuals.window_corner_radius = CornerRadius::same(14);
     visuals.menu_corner_radius = CornerRadius::same(10);
     visuals.hyperlink_color = ACCENT_PEARL;
     visuals.warn_fg_color = STATUS_AMBER;
     visuals.error_fg_color = STATUS_ROSE;
     visuals.selection.bg_fill = ACCENT_PEARL_GLOW;
-    visuals.selection.stroke = Stroke::new(1.0, ACCENT_PEARL);
+    visuals.selection.stroke = Stroke::new(1.0_f32, ACCENT_PEARL);
 
     visuals.widgets.noninteractive.bg_fill = BG_CARD;
     visuals.widgets.noninteractive.weak_bg_fill = BG_CARD;
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER_SPECULAR);
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, BORDER_SPECULAR);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT_PRIMARY);
     visuals.widgets.noninteractive.corner_radius = CornerRadius::same(10);
 
     visuals.widgets.inactive.bg_fill = BG_ELEVATED;
     visuals.widgets.inactive.weak_bg_fill = BG_ELEVATED;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER_SPECULAR);
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER_SPECULAR);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT_PRIMARY);
     visuals.widgets.inactive.corner_radius = CornerRadius::same(10);
 
     visuals.widgets.hovered.bg_fill = BG_HOVER;
     visuals.widgets.hovered.weak_bg_fill = BG_HOVER;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, BORDER_STRONG);
-    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, ACCENT_WHITE);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, BORDER_STRONG);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, ACCENT_WHITE);
     visuals.widgets.hovered.corner_radius = CornerRadius::same(10);
 
     visuals.widgets.active.bg_fill = ACCENT_WHITE;
     visuals.widgets.active.weak_bg_fill = ACCENT_WHITE;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT_WHITE);
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, ACCENT_INK);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, ACCENT_WHITE);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, ACCENT_INK);
     visuals.widgets.active.corner_radius = CornerRadius::same(10);
 
     ctx.set_visuals(visuals);
@@ -107,7 +107,7 @@ pub fn apply_theme(ctx: &Context) {
 pub fn card_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(BG_CARD)
-        .stroke(Stroke::new(1.0, BORDER_SPECULAR))
+        .stroke(Stroke::new(1.0_f32, BORDER_SPECULAR))
         .corner_radius(CornerRadius::same(14))
         .inner_margin(Margin::same(18))
 }
@@ -116,7 +116,7 @@ pub fn card_frame() -> egui::Frame {
 pub fn accent_card_frame(fill: Color32, border: Color32) -> egui::Frame {
     egui::Frame::new()
         .fill(fill)
-        .stroke(Stroke::new(1.0, border))
+        .stroke(Stroke::new(1.0_f32, border))
         .corner_radius(CornerRadius::same(14))
         .inner_margin(Margin::same(16))
 }
@@ -130,7 +130,7 @@ pub fn primary_button(label: &str, min_size: Vec2) -> egui::Button<'_> {
             .strong(),
     )
     .fill(ACCENT_WHITE)
-    .stroke(Stroke::new(1.0, ACCENT_WHITE))
+    .stroke(Stroke::new(1.0_f32, ACCENT_WHITE))
     .corner_radius(CornerRadius::same(99))
     .min_size(min_size)
 }
@@ -141,7 +141,7 @@ pub fn status_pill(ui: &mut egui::Ui, label: &str, color: Color32) {
     let border = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 82);
     egui::Frame::new()
         .fill(bg)
-        .stroke(Stroke::new(1.0, border))
+        .stroke(Stroke::new(1.0_f32, border))
         .corner_radius(CornerRadius::same(99))
         .inner_margin(Margin::symmetric(9, 3))
         .show(ui, |ui| {
@@ -157,7 +157,7 @@ pub fn draw_brand_mark(ui: &mut egui::Ui, size: f32) {
     painter.rect_stroke(
         rect,
         CornerRadius::same(9),
-        Stroke::new(1.0, BORDER_SPECULAR),
+        Stroke::new(1.0_f32, BORDER_SPECULAR),
         egui::StrokeKind::Inside,
     );
 
@@ -258,6 +258,7 @@ pub fn draw_dot_matrix_card(
             vec2(ui.available_width().max(80.0), 10.0),
             egui::Sense::hover(),
         );
+        let bar_painter = ui.painter();
         let cols = 18_usize;
         let step_x = bar_rect.width() / cols as f32;
         let clamped = ratio.clamp(0.0, 1.0);
@@ -274,7 +275,7 @@ pub fn draw_dot_matrix_card(
             } else {
                 Color32::from_rgba_unmultiplied(255, 255, 255, 22)
             };
-            painter.circle_filled(pos2(cx, bar_rect.center().y), 2.1, color);
+            bar_painter.circle_filled(pos2(cx, bar_rect.center().y), 2.1, color);
         }
     });
 }

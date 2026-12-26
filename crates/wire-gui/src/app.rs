@@ -97,7 +97,7 @@ impl WireGuiApp {
             .frame(
                 egui::Frame::new()
                     .fill(BG_OBSIDIAN)
-                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                     .inner_margin(Margin::symmetric(18, 12)),
             )
             .show(ctx, |ui| {
@@ -144,7 +144,7 @@ impl WireGuiApp {
             .frame(
                 egui::Frame::new()
                     .fill(BG_OBSIDIAN)
-                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                     .inner_margin(Margin::symmetric(12, 14)),
             )
             .show(ctx, |ui| {
@@ -181,7 +181,7 @@ impl WireGuiApp {
                         Color32::TRANSPARENT
                     };
                     let stroke = if selected {
-                        Stroke::new(1.0, ACCENT_PEARL_BORDER)
+                        Stroke::new(1.0_f32, ACCENT_PEARL_BORDER)
                     } else {
                         Stroke::NONE
                     };
@@ -250,7 +250,7 @@ impl WireGuiApp {
                     BG_CARD
                 })
                 .stroke(Stroke::new(
-                    1.0,
+                    1.0_f32,
                     if self.show_welcome {
                         ACCENT_PEARL_BORDER
                     } else {
@@ -275,7 +275,7 @@ impl WireGuiApp {
                 ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
                     egui::Frame::new()
                         .fill(BG_VOID)
-                        .stroke(Stroke::new(1.0, BORDER_SPECULAR))
+                        .stroke(Stroke::new(1.0_f32, BORDER_SPECULAR))
                         .corner_radius(CornerRadius::same(12))
                         .inner_margin(Margin::same(11))
                         .show(ui, |ui| {
@@ -427,7 +427,7 @@ impl WireGuiApp {
                                 .strong(),
                         )
                         .fill(BG_ELEVATED)
-                        .stroke(Stroke::new(1.0, BORDER_SPECULAR))
+                        .stroke(Stroke::new(1.0_f32, BORDER_SPECULAR))
                         .corner_radius(CornerRadius::same(99))
                         .min_size(Vec2::new(140.0, 32.0)),
                     )
@@ -471,7 +471,7 @@ impl WireGuiApp {
                                 .strong(),
                         )
                         .fill(BG_ELEVATED)
-                        .stroke(Stroke::new(1.0, BORDER_SPECULAR))
+                        .stroke(Stroke::new(1.0_f32, BORDER_SPECULAR))
                         .corner_radius(CornerRadius::same(99))
                         .min_size(Vec2::new(124.0, 32.0)),
                     )
@@ -569,7 +569,7 @@ impl WireGuiApp {
                     if expanded {
                         egui::Frame::new()
                             .fill(BG_VOID)
-                            .stroke(Stroke::new(1.0, BORDER_SPECULAR))
+                            .stroke(Stroke::new(1.0_f32, BORDER_SPECULAR))
                             .corner_radius(CornerRadius::same(8))
                             .inner_margin(Margin::same(10))
                             .show(ui, |ui| {
@@ -689,7 +689,7 @@ impl WireGuiApp {
                                 .strong(),
                         )
                         .fill(BG_ELEVATED)
-                        .stroke(Stroke::new(1.0, BORDER_SPECULAR))
+                        .stroke(Stroke::new(1.0_f32, BORDER_SPECULAR))
                         .corner_radius(CornerRadius::same(99))
                         .min_size(Vec2::new(132.0, 38.0));
                         if ui.add(stop).clicked() {
@@ -825,7 +825,7 @@ impl WireGuiApp {
             ui.add_space(8.0);
             egui::Frame::new()
                 .fill(BG_VOID)
-                .stroke(Stroke::new(1.0, BORDER_SPECULAR))
+                .stroke(Stroke::new(1.0_f32, BORDER_SPECULAR))
                 .corner_radius(CornerRadius::same(10))
                 .inner_margin(Margin::same(12))
                 .show(ui, |ui| {
@@ -1150,7 +1150,7 @@ impl WireGuiApp {
                     )
                     .fill(if selected { ACCENT_WHITE } else { BG_ELEVATED })
                     .stroke(Stroke::new(
-                        1.0,
+                        1.0_f32,
                         if selected {
                             ACCENT_WHITE
                         } else {
