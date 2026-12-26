@@ -98,25 +98,21 @@ pub async fn read_file_with_delta(
     };
 
     let redacted = redact_secrets(&slice_text, ctx.sensitive_mode);
-    let mut cache_hit = false;
+    let cache_hit = false;
     let body = if delta_only && start_line.is_none() && end_line.is_none() {
         if let (Some(delta), Some(sess)) = (&ctx.delta, session_id.filter(|s| !s.is_empty())) {
-            match delta.record_or_diff(sess, &resolved, &redacted) {
-                DeltaResult::Unchanged { hash_hex, .. } => {
-                    cache_hit = true;
+            match delta.check_and_update(sess, resolved.clone(), &rel, &redacted, true) {
+                DeltaResult::Unchanged { hash, .. } => {
                     return Ok((
-                        format!("# {rel} [UNCHANGED blake3:{}]", &hash_hex[..12.min(hash_hex.len())]),
+                        format!("# {rel} [UNCHANGED blake3:{}]", &hash[..12.min(hash.len())]),
                         true,
                     ));
                 }
                 DeltaResult::Diff {
-                    unified_diff,
-                    saved_bytes,
-                    ..
+                    diff, bytes_saved, ..
                 } => {
-                    cache_hit = true;
                     return Ok((
-                        format!("# {rel} [DELTA saved {saved_bytes} bytes]\n{unified_diff}"),
+                        format!("# {rel} [DELTA saved {bytes_saved} bytes]\n{diff}"),
                         true,
                     ));
                 }
@@ -128,7 +124,7 @@ pub async fn read_file_with_delta(
     } else {
         if start_line.is_none() && end_line.is_none() {
             if let (Some(delta), Some(sess)) = (&ctx.delta, session_id.filter(|s| !s.is_empty())) {
-                let _ = delta.record_or_diff(sess, &resolved, &redacted);
+                let _ = delta.check_and_update(sess, resolved.clone(), &rel, &redacted, false);
             }
         }
         redacted
