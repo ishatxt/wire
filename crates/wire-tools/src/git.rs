@@ -37,10 +37,8 @@ async fn run_git(
 
     let mut stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let mut stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-    if sensitive_mode == SensitiveMode::Strict {
-        stdout = redact_secrets(&stdout).into_owned();
-        stderr = redact_secrets(&stderr).into_owned();
-    }
+    stdout = redact_secrets(&stdout, sensitive_mode);
+    stderr = redact_secrets(&stderr, sensitive_mode);
 
     Ok(GitOutput {
         stdout: trim_output(&stdout, MAX_GIT_OUTPUT_BYTES),
@@ -51,7 +49,9 @@ async fn run_git(
 
 fn validate_safe_ref_or_path(raw: &str, label: &str) -> Result<(), ToolError> {
     if raw.trim().is_empty() {
-        return Err(ToolError::InvalidInput(format!("{label} must not be empty")));
+        return Err(ToolError::InvalidInput(format!(
+            "{label} must not be empty"
+        )));
     }
     if raw.starts_with('-') {
         return Err(ToolError::InvalidInput(format!(
@@ -239,13 +239,9 @@ pub async fn git_branch(
             out.stderr.trim()
         )));
     }
-    let summary = format!(
-        "{}\n{}",
-        out.stdout.trim_end(),
-        out.stderr.trim_end()
-    )
-    .trim()
-    .to_string();
+    let summary = format!("{}\n{}", out.stdout.trim_end(), out.stderr.trim_end())
+        .trim()
+        .to_string();
     Ok(ToolOutcome {
         text: if summary.is_empty() {
             format!("switched to branch '{branch_name}'")
@@ -308,11 +304,7 @@ pub async fn git_commit(
         )));
     }
 
-    let commit_args = vec![
-        "commit".to_string(),
-        "-m".to_string(),
-        message.to_string(),
-    ];
+    let commit_args = vec!["commit".to_string(), "-m".to_string(), message.to_string()];
     let commit_out = run_git(&cwd, &commit_args, ctx.sensitive_mode).await?;
     if commit_out.exit_code != 0 {
         return Err(ToolError::Internal(format!(

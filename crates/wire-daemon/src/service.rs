@@ -101,11 +101,12 @@ WantedBy=default.target\n"
         let cmd = format!("@echo off\r\nstart \"\" /B \"{exe_str}\"{cfg_arg} start\r\n");
         fs::write(&launcher_path, cmd)
             .with_context(|| format!("failed to write {}", launcher_path.display()))?;
-        println!("installed Windows startup launcher: {}", launcher_path.display());
-        println!("or register a Scheduled Task manually:");
         println!(
-            "  schtasks /Create /SC ONLOGON /TN wire /TR \"\\\"{exe_str}\\\" start\" /F"
+            "installed Windows startup launcher: {}",
+            launcher_path.display()
         );
+        println!("or register a Scheduled Task manually:");
+        println!("  schtasks /Create /SC ONLOGON /TN wire /TR \"\\\"{exe_str}\\\" start\" /F");
         Ok(())
     }
 
@@ -130,7 +131,10 @@ pub fn uninstall_service() -> Result<()> {
     #[cfg(target_os = "linux")]
     println!("disable active unit with: systemctl --user disable --now wire");
     #[cfg(target_os = "macos")]
-    println!("unload agent with: launchctl unload -w {}", target.display());
+    println!(
+        "unload agent with: launchctl unload -w {}",
+        target.display()
+    );
     #[cfg(target_os = "windows")]
     println!("if you created a Scheduled Task, remove with: schtasks /Delete /TN wire /F");
 

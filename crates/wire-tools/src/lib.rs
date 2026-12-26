@@ -672,7 +672,11 @@ mod tests {
     async fn edit_file_returns_compact_unified_diff() {
         let dir = tempdir().unwrap();
         let file = dir.path().join("app.rs");
-        fs::write(&file, "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n").unwrap();
+        fs::write(
+            &file,
+            "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n",
+        )
+        .unwrap();
 
         let ctx = test_ctx(dir.path(), false);
         let res = edit_file(&ctx, "app.rs", "let x = 1;", "let x = 42;", false)
@@ -694,7 +698,9 @@ mod tests {
         fs::write(&file, "foo\nfoo\n").unwrap();
 
         let rw = test_ctx(dir.path(), false);
-        assert!(edit_file(&rw, "dup.txt", "foo", "bar", false).await.is_err());
+        assert!(edit_file(&rw, "dup.txt", "foo", "bar", false)
+            .await
+            .is_err());
 
         let ro = test_ctx(dir.path(), true);
         assert!(matches!(

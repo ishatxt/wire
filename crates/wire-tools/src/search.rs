@@ -114,8 +114,7 @@ pub async fn search_files(
 
                 let path = entry.path();
                 let rel = relative_display(&base_dir, path);
-                if is_sensitive_path(&rel, mode)
-                    || is_sensitive_path(&path.to_string_lossy(), mode)
+                if is_sensitive_path(&rel, mode) || is_sensitive_path(&path.to_string_lossy(), mode)
                 {
                     return WalkState::Continue;
                 }
@@ -190,7 +189,7 @@ pub async fn search_files(
         return Ok("no matches found".to_string());
     }
 
-    matches.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    matches.sort_by_key(|a| (a.0.clone(), a.1));
     let mut out = String::new();
     for (rel, line_no, text) in &matches {
         out.push_str(&format!("{rel}:{line_no}: {text}\n"));

@@ -99,11 +99,7 @@ impl WarmShell {
         })
     }
 
-    async fn exec(
-        &mut self,
-        command: &str,
-        timeout_secs: u64,
-    ) -> Result<ShellOutput, String> {
+    async fn exec(&mut self, command: &str, timeout_secs: u64) -> Result<ShellOutput, String> {
         let token = Uuid::new_v4().simple().to_string();
         let payload = format_wrapped_command(command, &token);
 

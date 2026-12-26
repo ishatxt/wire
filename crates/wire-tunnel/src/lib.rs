@@ -196,8 +196,8 @@ impl TunnelSupervisor {
             let mut restarts: u32 = 0;
             let mut attempt: u32 = 0;
             let mut blocked_missing_binary = false;
-            let mut last_mono = Instant::now();
-            let mut last_wall = SystemTime::now();
+            let mut last_mono;
+            let mut last_wall;
 
             loop {
                 if *shutdown_rx.borrow() {
@@ -429,7 +429,9 @@ async fn spawn_tunnel_process(cfg: &TunnelConfig, ctx: SpawnCtx<'_>) -> Result<C
         run_gen,
     } = ctx;
     match cfg.mode {
-        TunnelMode::Local => Err(SpawnErr::Other("local mode has no child process".to_string())),
+        TunnelMode::Local => Err(SpawnErr::Other(
+            "local mode has no child process".to_string(),
+        )),
         TunnelMode::CloudflareQuick => {
             let mut cmd = Command::new("cloudflared");
             cmd.args(["tunnel", "--url", &format!("http://127.0.0.1:{mcp_port}")])

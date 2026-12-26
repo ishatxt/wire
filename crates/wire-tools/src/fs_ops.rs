@@ -61,7 +61,10 @@ pub async fn read_file(
         let end = end_line.unwrap_or(total).min(total);
 
         if total == 0 || start > total {
-            (String::new(), format!("# {rel} (0 lines in range, {total} total)"))
+            (
+                String::new(),
+                format!("# {rel} (0 lines in range, {total} total)"),
+            )
         } else if start > end {
             return Err(ToolError::InvalidInput(format!(
                 "start_line ({start}) must be <= end_line ({end})"
@@ -291,7 +294,9 @@ pub async fn list_dir(
         )));
     }
 
-    let limit = max_entries.unwrap_or(DEFAULT_LIST_MAX).clamp(1, HARD_LIST_MAX);
+    let limit = max_entries
+        .unwrap_or(DEFAULT_LIST_MAX)
+        .clamp(1, HARD_LIST_MAX);
     let mode = ctx.sensitive_mode;
     let base_dir = ctx.scope.base_dir().to_path_buf();
     let dir_clone = resolved.clone();

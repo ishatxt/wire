@@ -37,7 +37,8 @@ impl GuardController {
 
     pub async fn set_mode(&self, next: GuardMode) {
         *self.mode.write().await = next;
-        self.events.publish(WireEvent::ModeChanged { guard_mode: next });
+        self.events
+            .publish(WireEvent::ModeChanged { guard_mode: next });
     }
 
     pub fn list_pending(&self) -> Vec<PendingApprovalView> {
@@ -46,7 +47,7 @@ impl GuardController {
             Err(poisoned) => poisoned.into_inner(),
         };
         let mut items: Vec<PendingApprovalView> = guard.values().map(|e| e.view.clone()).collect();
-        items.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        items.sort_by_key(|a| a.timestamp);
         items
     }
 
@@ -84,7 +85,13 @@ impl GuardController {
                 Ok(g) => g,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            guard.insert(id.clone(), PendingEntry { view: view.clone(), tx });
+            guard.insert(
+                id.clone(),
+                PendingEntry {
+                    view: view.clone(),
+                    tx,
+                },
+            );
         }
 
         self.events.publish(WireEvent::PendingApproval(view));

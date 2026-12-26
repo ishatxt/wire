@@ -56,22 +56,37 @@ pub fn build_admin_router(state: Arc<AppState>) -> Router {
         .route("/api/system", get(system_handler))
         .route("/api/tasks", get(tasks_list_handler))
         .route("/api/tasks/{id}/cancel", post(tasks_cancel_handler))
-        .route("/api/tunnel", get(tunnel_get_handler).post(tunnel_set_handler))
-        .route("/api/notify", get(notify_get_handler).post(notify_set_handler))
+        .route(
+            "/api/tunnel",
+            get(tunnel_get_handler).post(tunnel_set_handler),
+        )
+        .route(
+            "/api/notify",
+            get(notify_get_handler).post(notify_set_handler),
+        )
         .route("/api/notify/test", post(notify_test_handler))
         .route("/api/events", get(events_sse_handler))
         .route("/api/events/recent", get(events_recent_handler))
-        .route("/api/routes", get(routes_list_handler).post(routes_add_handler))
+        .route(
+            "/api/routes",
+            get(routes_list_handler).post(routes_add_handler),
+        )
         .route(
             "/api/routes/{slug}",
             patch(routes_update_handler).delete(routes_delete_handler),
         )
-        .route("/api/keys", get(keys_list_handler).post(keys_create_handler))
+        .route(
+            "/api/keys",
+            get(keys_list_handler).post(keys_create_handler),
+        )
         .route("/api/keys/{id}", delete(keys_revoke_handler))
         .route("/api/undo", get(undo_list_handler))
         .route("/api/undo/{id}/restore", post(undo_restore_handler))
         .route("/api/approvals", get(approvals_list_handler))
-        .route("/api/approvals/{id}/approve", post(approvals_approve_handler))
+        .route(
+            "/api/approvals/{id}/approve",
+            post(approvals_approve_handler),
+        )
         .route("/api/approvals/{id}/deny", post(approvals_deny_handler))
         .route("/api/mode", post(mode_handler))
         .route("/api/panic", post(panic_handler))
@@ -101,10 +116,7 @@ fn check_same_origin(headers: &HeaderMap, admin_port: u16) -> Option<Response> {
 }
 
 async fn dashboard_handler() -> impl IntoResponse {
-    (
-        [(header::CACHE_CONTROL, "no-store")],
-        Html(DASHBOARD_HTML),
-    )
+    ([(header::CACHE_CONTROL, "no-store")], Html(DASHBOARD_HTML))
 }
 
 async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
@@ -175,11 +187,7 @@ async fn tasks_cancel_handler(
 
     match state.tasks.cancel(&id).await {
         Ok(status) => Json(json!({ "id": id, "status": status })).into_response(),
-        Err(err) => (
-            StatusCode::NOT_FOUND,
-            Json(json!({ "error": err })),
-        )
-            .into_response(),
+        Err(err) => (StatusCode::NOT_FOUND, Json(json!({ "error": err }))).into_response(),
     }
 }
 
@@ -241,10 +249,7 @@ async fn notify_set_handler(
                     }
                 }
                 Err(err) => {
-                    return (
-                        StatusCode::BAD_REQUEST,
-                        Json(json!({ "error": err })),
-                    )
+                    return (StatusCode::BAD_REQUEST, Json(json!({ "error": err })))
                         .into_response();
                 }
             }
@@ -293,7 +298,8 @@ async fn notify_test_handler(
         .and_then(|Json(b)| b.webhook_url)
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-    let Some(target_url) = override_url.or_else(|| state.auth.get_secret(SECRET_WEBHOOK_URL)) else {
+    let Some(target_url) = override_url.or_else(|| state.auth.get_secret(SECRET_WEBHOOK_URL))
+    else {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": "no webhook URL configured yet" })),
@@ -303,11 +309,7 @@ async fn notify_test_handler(
 
     match state.notifier.send_test(&target_url).await {
         Ok(kind) => Json(json!({ "ok": true, "provider": kind })).into_response(),
-        Err(err) => (
-            StatusCode::BAD_GATEWAY,
-            Json(json!({ "error": err })),
-        )
-            .into_response(),
+        Err(err) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": err }))).into_response(),
     }
 }
 
@@ -791,7 +793,9 @@ async fn panic_handler(
         state.tasks.cancel_all().await;
         state.shells.kill_all().await;
     }
-    state.events.publish(WireEvent::PanicChanged { panic: next });
+    state
+        .events
+        .publish(WireEvent::PanicChanged { panic: next });
     Json(json!({ "panic": next })).into_response()
 }
 
@@ -816,8 +820,15 @@ mod tests {
             .unwrap(),
         );
         let undo = Arc::new(UndoStore::new(dir.path().join("history")));
-        let state = Arc::new(AppState::new(cfg, dir.path().join("config.json"), auth, undo));
-        state.metrics.record_sample(12, 2, 2.3, 14.5, 4096.0, 4.9, 1);
+        let state = Arc::new(AppState::new(
+            cfg,
+            dir.path().join("config.json"),
+            auth,
+            undo,
+        ));
+        state
+            .metrics
+            .record_sample(12, 2, 2.3, 14.5, 4096.0, 4.9, 1);
 
         let app = build_admin_router(Arc::clone(&state));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

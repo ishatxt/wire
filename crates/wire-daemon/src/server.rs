@@ -73,9 +73,13 @@ async fn mcp_route_handler(
     Json(body): Json<Value>,
 ) -> Response {
     let required_scope = format!("d/{slug}");
-    if let Some(resp) =
-        authorize_request(&state, &headers, &query, Some(&required_scope), &required_scope)
-    {
+    if let Some(resp) = authorize_request(
+        &state,
+        &headers,
+        &query,
+        Some(&required_scope),
+        &required_scope,
+    ) {
         return resp;
     }
 
@@ -304,10 +308,7 @@ async fn dispatch_tool_call(
     };
     let empty_args = json!({});
     let args = params.get("arguments").unwrap_or(&empty_args);
-    let req_path = args
-        .get("path")
-        .and_then(Value::as_str)
-        .map(str::to_string);
+    let req_path = args.get("path").and_then(Value::as_str).map(str::to_string);
 
     let start = Instant::now();
     let result = call_tool_detailed(ctx, name, args).await;
@@ -409,9 +410,8 @@ mod tests {
                 description: None,
             },
         );
-        let auth = Arc::new(
-            AuthStore::open(&root.join("master.key"), &root.join("vault.enc")).unwrap(),
-        );
+        let auth =
+            Arc::new(AuthStore::open(&root.join("master.key"), &root.join("vault.enc")).unwrap());
         let undo = Arc::new(UndoStore::new(root.join("history")));
         AppState::new(config, root.join("config.json"), auth, undo)
     }

@@ -141,18 +141,16 @@ fn resolve_with_symlink_check(candidate: &Path) -> Result<PathBuf, JailError> {
                 }
                 return Ok(normalize_lexical(&out));
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                match ancestor.file_name() {
-                    Some(name) => {
-                        tail.push(name.to_os_string());
-                        match ancestor.parent() {
-                            Some(parent) => ancestor = parent,
-                            None => return Ok(normalized),
-                        }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => match ancestor.file_name() {
+                Some(name) => {
+                    tail.push(name.to_os_string());
+                    match ancestor.parent() {
+                        Some(parent) => ancestor = parent,
+                        None => return Ok(normalized),
                     }
-                    None => return Ok(normalized),
                 }
-            }
+                None => return Ok(normalized),
+            },
             Err(e) => return Err(JailError::Io(e)),
         }
     }
