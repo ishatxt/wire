@@ -2,7 +2,7 @@
 .SYNOPSIS
     Interactive installer, updater, and uninstaller for wire v3.0.0 on Windows.
 .EXAMPLE
-    irm https://raw.githubusercontent.com/ishan/wire/main/install.ps1 | iex
+    irm https://raw.githubusercontent.com/ishatxt/wire/main/install.ps1 | iex
 .EXAMPLE
     .\install.ps1 -Install
 #>
@@ -11,7 +11,7 @@ param(
     [switch]$Install,
     [switch]$Update,
     [switch]$Uninstall,
-    [string]$Repo = $(if ($env:WIRE_REPO) { $env:WIRE_REPO } else { "ishan/wire" }),
+    [string]$Repo = $(if ($env:WIRE_REPO) { $env:WIRE_REPO } else { "ishatxt/wire" }),
     [string]$InstallDir = $(if ($env:WIRE_INSTALL_DIR) { $env:WIRE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "wire\bin" })
 )
 

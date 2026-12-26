@@ -4,12 +4,12 @@ set -euo pipefail
 # ──────────────────────────────────────────────────────────────────────────
 #  wire v3.0.0 — Flagship Interactive Linux Installer
 #  Usage:
-#    curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | bash
+#    curl -fsSL https://raw.githubusercontent.com/ishatxt/wire/main/install.sh | bash
 #    bash install.sh [--install | --update | --uninstall] [--appimage | --cli]
 #  Override repository with WIRE_REPO="owner/repo"
 # ──────────────────────────────────────────────────────────────────────────
 
-REPO="${WIRE_REPO:-ishan/wire}"
+REPO="${WIRE_REPO:-ishatxt/wire}"
 INSTALLER_VERSION="3.0.0"
 ACTION=""
 PREF_KIND=""
@@ -29,7 +29,7 @@ Usage:
   install.sh [--install | --update | --uninstall] [--appimage | --cli]
 
 Environment:
-  WIRE_REPO          GitHub repository (default: ishan/wire)
+  WIRE_REPO          GitHub repository (default: ishatxt/wire)
   WIRE_INSTALL_DIR   Destination directory (default: ~/.local/bin)
   NO_COLOR           Disable ANSI colors
 EOF

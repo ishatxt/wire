@@ -19,6 +19,8 @@ version = "3.0.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.82"
+repository = "https://github.com/ishatxt/wire"
+homepage = "https://ishatxt.github.io/wire"
 
 [workspace.dependencies]
 aes-gcm = "0.10"

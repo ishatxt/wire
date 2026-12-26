@@ -6,20 +6,20 @@ This repository implements **wire v3.0.0 (Native Desktop Edition)** — 100% pur
 
 ## One-Line Interactive Install
 
-> Install directly from `ishan/wire`, or override with `WIRE_REPO=owner/wire` when testing a fork.
+> Install directly from `ishatxt/wire`, or override with `WIRE_REPO=owner/wire` when testing a fork.
 
 **Linux (x86_64)** — interactive 4-option menu (`[1] Download & Install`, `[2] Update`, `[3] Uninstall`, `[4] Cancel`) with animated progress bar, SHA-256 verification, and AppImage desktop shortcut:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ishatxt/wire/main/install.sh | bash
 # Non-interactive automation flags:
-curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | bash -s -- --install --appimage
-curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | bash -s -- --update
-curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/ishatxt/wire/main/install.sh | bash -s -- --install --appimage
+curl -fsSL https://raw.githubusercontent.com/ishatxt/wire/main/install.sh | bash -s -- --update
+curl -fsSL https://raw.githubusercontent.com/ishatxt/wire/main/install.sh | bash -s -- --uninstall
 ```
 
 **Windows (PowerShell)** — interactive 4-option menu with optional Desktop shortcut to `wire.exe`:
 ```powershell
-irm https://raw.githubusercontent.com/ishan/wire/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/ishatxt/wire/main/install.ps1 | iex
 ```
 
 **Double-Click Desktop App (Zero Terminal Windows)**
