@@ -1551,7 +1551,7 @@
 
     <div class="daemon-card">
       <div class="daemon-top">
-        <span class="daemon-ver"><span class="status-dot pulse" id="sideSseDot"></span><span id="sideVersion">wire v2.0.0</span></span>
+        <span class="daemon-ver"><span class="status-dot pulse" id="sideSseDot"></span><span id="sideVersion">wire v3.0.0</span></span>
         <span class="mono" id="sideSseLabel" style="font-size:10px;color:var(--emerald);">LIVE</span>
       </div>
       <div class="daemon-meta">
@@ -2051,7 +2051,7 @@
 
         <div class="kpi-grid">
           <article class="kpi-card">
-            <div class="kpi-top"><span class="kpi-label">Daemon RSS</span><span class="pill up" id="docVerPill">v2.0.0</span></div>
+            <div class="kpi-top"><span class="kpi-label">Daemon RSS</span><span class="pill up" id="docVerPill">v3.0.0</span></div>
             <div class="kpi-main emerald"><span class="kpi-num" id="docRss">0.0</span><span class="kpi-unit">MB binary</span></div>
           </article>
           <article class="kpi-card">
@@ -2771,7 +2771,7 @@
       idxPill.title = `Trigrams: ${Number(idx.trigrams_count || 0)} | Unchanged hits: ${Number(dlt.hits_unchanged || 0)} | Diff hits: ${Number(dlt.hits_diff || 0)} | ~${Number(dlt.tokens_saved_est || 0)} tokens saved`;
     }
 
-    $('sideVersion').textContent = `wire v${s.version || '2.0.0'}`;
+    $('sideVersion').textContent = `wire v${s.version || '3.0.0'}`;
     $('sideRss').textContent = formatRam(rss);
     $('sidePort').textContent = `:${s.mcp_port || 55555}`;
 
@@ -3404,7 +3404,7 @@
   function renderDoctor() {
     const s = state.stats;
     const sys = state.system;
-    $('docVerPill').textContent = `v${s.version || '2.0.0'}`;
+    $('docVerPill').textContent = `v${s.version || '3.0.0'}`;
     $('docRss').textContent = Number(s.process_ram_mb || 0).toFixed(1);
     $('docHostPill').textContent = sys.hostname || 'host';
     $('docRamUsed').textContent = String(Math.round(Number(sys.ram_used_mb) || 0));
@@ -3487,7 +3487,7 @@
             </div>
           </div>
           <div class="node-meta">
-            <span>${esc(n.os || 'os')} · v${esc(n.version || '2.0.0')}</span>
+            <span>${esc(n.os || 'os')} · v${esc(n.version || '3.0.0')}</span>
             ${isLocal ? `<span class="pill" style="font-size:9.5px;padding:1px 6px;">HUB</span>` : `<button type="button" class="btn btn-danger btn-sm" data-del-node="${esc(n.id)}">Remove</button>`}
           </div>
         </article>`;

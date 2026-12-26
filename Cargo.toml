@@ -11,10 +11,11 @@ members = [
     "crates/wire-tools",
     "crates/wire-tunnel",
     "crates/wire-daemon",
+    "crates/wire-gui",
 ]
 
 [workspace.package]
-version = "2.0.0"
+version = "3.0.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.82"
@@ -30,6 +31,8 @@ bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
 dirs = "6"
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+egui = "0.31"
 futures-util = "0.3"
 globset = "0.4"
 ignore = "0.4"
@@ -38,11 +41,13 @@ libc = "0.2"
 lru = "0.12"
 mimalloc = "0.1"
 notify = "7"
+open = "5"
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls"] }
 rand = "0.8"
 rcgen = "0.13"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -59,7 +64,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 wasmi = "0.40"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [profile.release]
 opt-level = 3

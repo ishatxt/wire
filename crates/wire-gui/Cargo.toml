@@ -1,0 +1,19 @@
+[package]
+name = "wire-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+eframe.workspace = true
+egui.workspace = true
+open.workspace = true
+rfd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+wire-core = { path = "../wire-core" }
+
+[dev-dependencies]
+tempfile.workspace = true

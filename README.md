@@ -2,27 +2,28 @@
 
 **wire** is an ultra-fast, lightweight, always-on Rust MCP (Model Context Protocol) device controller designed to let AI assistants safely read, search, edit, inspect git state, run commands, and manage workspaces with minimal RAM and sub-10ms latency.
 
-This repository implements **wire v2.0.0 (Heavy Systems Edition)** — 100% pure Rust + a single-file offline dashboard embedded via `include_str!` with zero external CDNs, Node.js, or runtime build dependencies.
+This repository implements **wire v3.0.0 (Native Desktop Edition)** — 100% pure Rust featuring a native GPU-accelerated `eframe`/`egui` desktop Control Center (`wire-gui`), full CLI, and a single-file offline web dashboard embedded via `include_str!` with zero external CDNs, Node.js, or Electron bloat.
 
-## One-Line Install
+## One-Line Interactive Install
 
 > Install directly from `ishan/wire`, or override with `WIRE_REPO=owner/wire` when testing a fork.
 
-**Linux (x86_64)**
+**Linux (x86_64)** — interactive 4-option menu (`[1] Download & Install`, `[2] Update`, `[3] Uninstall`, `[4] Cancel`) with animated progress bar, SHA-256 verification, and AppImage desktop shortcut:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh
-# Update or uninstall later:
-curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh -s -- --update
-curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | bash
+# Non-interactive automation flags:
+curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | bash -s -- --install --appimage
+curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | bash -s -- --update
+curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | bash -s -- --uninstall
 ```
 
-**Windows (PowerShell)**
+**Windows (PowerShell)** — interactive 4-option menu with optional Desktop shortcut to `wire.exe`:
 ```powershell
 irm https://raw.githubusercontent.com/ishan/wire/main/install.ps1 | iex
 ```
 
-**Portable Linux AppImage**
-Download `wire-x86_64.AppImage` from GitHub Releases, `chmod +x wire-x86_64.AppImage`, and run `./wire-x86_64.AppImage start`.
+**Double-Click Desktop App (Zero Terminal Windows)**
+Download `wire-x86_64.AppImage` (Linux) or `wire-windows-amd64.zip` (Windows) from GitHub Releases and **double-click** it. Launching `wire` with no arguments automatically initializes safe defaults (`local` tunnel, `Guarded` mode, auto-generated API key) and opens the native **Control Center** (`960×640`) while running MCP (`:55555`) and the full web dashboard (`:5555`) in the background.
 
 ## Architecture & Performance
 
@@ -39,11 +40,12 @@ Download `wire-x86_64.AppImage` from GitHub Releases, `chmod +x wire-x86_64.AppI
   - Execution & tasks: `run_shell` (persistent sub-5ms warm shell per route with WebSocket live takeover), `run_task`, `task_status`, `task_cancel`, `list_tasks`
   - Host integration: `system_stats` (`sysinfo`), `clipboard_read`, `clipboard_write` (`arboard`, headless-safe)
 - **`crates/wire-tunnel`** — Pure-Rust auto-reconnecting tunnel supervisor supporting `local`, `cloudflare-quick`, `cloudflare-named`, and `ngrok`. Detects sleep/wake wall-clock jumps (>15s), restarts with `2s → 5s → 15s` backoff, passes tokens via environment variables only, and emits live `tunnel_status` SSE updates.
-- **`crates/wire-daemon`** (`wire` binary) — Optimized with `opt-level = 3`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`, and `mimalloc` global allocator:
+- **`crates/wire-gui`** — Pure-Rust native desktop Control Center (`eframe`/`egui` + `rfd` native folder picker + `open`) with Matte Carbon Obsidian & Signal Orange (`#FF4D00`) styling, embedded geometric `W` icon, 5 tabs (**Home**, **Folders**, **Keys**, **Tunnel & Mesh**, **Settings & Diagnostics**), live Amber approval popup banner, and zero-setup first-run auto-initialization.
+- **`crates/wire-daemon`** (`wire` binary) — Dual-mode entry (zero args / `wire gui` launches native desktop app; any CLI subcommand runs headless) optimized with `opt-level = 3`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`, and `mimalloc` global allocator:
   - Dynamic `RwLock<Option<Bytes>>` `tools/list` cache merging enabled WASM plugin schemas
   - `TCP_NODELAY` on accepted MCP and Admin sockets, `tower-http` gzip/deflate (skipping SSE)
   - 60-slot `MetricsHistory` ring buffer (5s cadence) plus live Index, Delta, Fleet, and Sandbox telemetry
-  - Embedded **Matte Carbon Obsidian & Signal Orange (`#FF4D00`)** Mission Control v2.0 dashboard (`assets/dashboard.html`) with **Fleet Mesh**, **Live WebSocket Terminal + Takeover**, **WASM Plugins**, and **Traces & pure-SVG Flamegraph**
+  - Embedded **Matte Carbon Obsidian & Signal Orange (`#FF4D00`)** Mission Control dashboard (`assets/dashboard.html`) with **Fleet Mesh**, **Live WebSocket Terminal + Takeover**, **WASM Plugins**, and **Traces & pure-SVG Flamegraph**
 
 ## Quickstart
 
@@ -124,13 +126,14 @@ Pass your API key via `Authorization: Bearer wire_...` or `?access_token=wire_..
 | `wire trace list` | List recorded `.wiretrace` session files |
 | `wire replay <trace_id> [--dry-run] [--slug <slug>]` | Replay a recorded `.wiretrace` macro deterministically |
 | `wire service install` / `uninstall` | Install or remove OS user background service (`systemd`, `LaunchAgent`, Windows Startup) |
+| `wire gui` | Launch the native desktop Control Center GUI (also default when run with no arguments) |
 | `wire start` | Start MCP, QUIC mesh listener, Mission Control dashboard, and tunnel supervisor |
 | `wire status` | Ping `/health` and print status & routes |
 
 ## Releases & CI
 
-Pushing a tag matching `v*` (e.g. `git tag v2.0.0 && git push --tags`) triggers `.github/workflows/release.yml`, which builds optimized release archives for:
-- Linux: `wire-linux-amd64.tar.gz` and portable `wire-x86_64.AppImage`
+Pushing a tag matching `v*` (e.g. `git tag v3.0.0 && git push --tags`) triggers `.github/workflows/release.yml` (Linux & Windows only), which builds optimized release archives for:
+- Linux: `wire-linux-amd64.tar.gz` and portable `wire-x86_64.AppImage` (`Terminal=false` for double-click GUI launch)
 - Windows: `wire-windows-amd64.zip`
 
 It also generates SHA-256 `checksums.txt` and publishes the GitHub Release automatically.

@@ -27,6 +27,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 wire-auth = { path = "../wire-auth" }
 wire-core = { path = "../wire-core" }
+wire-gui = { path = "../wire-gui" }
 wire-index = { path = "../wire-index" }
 wire-mesh = { path = "../wire-mesh" }
 wire-sandbox = { path = "../wire-sandbox" }
@@ -34,6 +35,9 @@ wire-tools = { path = "../wire-tools" }
 wire-trace = { path = "../wire-trace" }
 wire-tunnel = { path = "../wire-tunnel" }
 wire-wasm = { path = "../wire-wasm" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

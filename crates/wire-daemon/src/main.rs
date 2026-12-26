@@ -1,5 +1,8 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod admin;
 mod doctor;
+mod gui_host;
 mod metrics;
 mod notifier;
 mod server;
@@ -123,6 +126,8 @@ enum Commands {
         #[arg(long)]
         slug: Option<String>,
     },
+    /// Launch the native wire desktop Control Center GUI
+    Gui,
     /// Start MCP server, Mission Control dashboard, and tunnel supervisor
     Start,
     /// Ping /health and print uptime, version, and registered routes
@@ -226,8 +231,28 @@ enum TunnelCmd {
     },
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+#[cfg(all(windows, not(debug_assertions)))]
+fn attach_parent_console_if_cli() {
+    if std::env::args_os().len() > 1 {
+        use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+        // SAFETY: Best-effort attach to parent terminal so CLI flags print output on Windows.
+        unsafe {
+            let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+}
+
+#[cfg(not(all(windows, not(debug_assertions))))]
+fn attach_parent_console_if_cli() {}
+
+fn main() -> Result<()> {
+    attach_parent_console_if_cli();
+
+    let raw_args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if raw_args.len() == 1 {
+        return gui_host::run_desktop_gui(default_config_path());
+    }
+
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
@@ -237,38 +262,50 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     let cfg_path = cli.config.clone().unwrap_or_else(default_config_path);
 
-    match cli.command {
-        Commands::Init {
-            mcp_port,
-            admin_port,
-            tunnel,
-            force,
-        } => cmd_init(&cfg_path, mcp_port, admin_port, &tunnel, force),
-        Commands::Route { action } => cmd_route(&cfg_path, action),
-        Commands::Key { action } => cmd_key(action),
-        Commands::Undo { action } => cmd_undo(action),
-        Commands::Tunnel { action } => cmd_tunnel(&cfg_path, action).await,
-        Commands::Service { action } => match action {
-            ServiceCmd::Install => service::install_service(Some(&cfg_path)),
-            ServiceCmd::Uninstall => service::uninstall_service(),
-        },
-        Commands::Doctor => doctor::run_doctor(&cfg_path).await,
-        Commands::Fleet { action } => cmd_fleet(&cfg_path, action).await,
-        Commands::Join {
-            hub_addr,
-            name,
-            token,
-        } => cmd_join(&cfg_path, &hub_addr, &name, &token).await,
-        Commands::Plugin { action } => cmd_plugin(action).await,
-        Commands::Trace { action } => cmd_trace(action),
-        Commands::Replay {
-            trace_id,
-            dry_run,
-            slug,
-        } => cmd_replay(&cfg_path, &trace_id, dry_run, slug.as_deref()).await,
-        Commands::Start => cmd_start(&cfg_path).await,
-        Commands::Status => cmd_status(&cfg_path).await,
+    if matches!(cli.command, Commands::Gui) {
+        return gui_host::run_desktop_gui(cfg_path);
     }
+
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("failed to start Tokio runtime")?;
+
+    rt.block_on(async move {
+        match cli.command {
+            Commands::Gui => unreachable!(),
+            Commands::Init {
+                mcp_port,
+                admin_port,
+                tunnel,
+                force,
+            } => cmd_init(&cfg_path, mcp_port, admin_port, &tunnel, force),
+            Commands::Route { action } => cmd_route(&cfg_path, action),
+            Commands::Key { action } => cmd_key(action),
+            Commands::Undo { action } => cmd_undo(action),
+            Commands::Tunnel { action } => cmd_tunnel(&cfg_path, action).await,
+            Commands::Service { action } => match action {
+                ServiceCmd::Install => service::install_service(Some(&cfg_path)),
+                ServiceCmd::Uninstall => service::uninstall_service(),
+            },
+            Commands::Doctor => doctor::run_doctor(&cfg_path).await,
+            Commands::Fleet { action } => cmd_fleet(&cfg_path, action).await,
+            Commands::Join {
+                hub_addr,
+                name,
+                token,
+            } => cmd_join(&cfg_path, &hub_addr, &name, &token).await,
+            Commands::Plugin { action } => cmd_plugin(action).await,
+            Commands::Trace { action } => cmd_trace(action),
+            Commands::Replay {
+                trace_id,
+                dry_run,
+                slug,
+            } => cmd_replay(&cfg_path, &trace_id, dry_run, slug.as_deref()).await,
+            Commands::Start => cmd_start(&cfg_path).await,
+            Commands::Status => cmd_status(&cfg_path).await,
+        }
+    })
 }
 
 fn cmd_init(
@@ -534,26 +571,12 @@ async fn cmd_tunnel(cfg_path: &Path, action: TunnelCmd) -> Result<()> {
     }
 }
 
-async fn cmd_start(cfg_path: &Path) -> Result<()> {
-    let cfg = load_config(cfg_path)?;
-    let mcp_bind = format_host_port(&cfg.bind, cfg.mcp_port);
-    let mcp_addr: SocketAddr = mcp_bind
-        .parse()
-        .with_context(|| format!("invalid MCP bind address {mcp_bind}"))?;
-    let admin_addr: SocketAddr = format!("127.0.0.1:{}", cfg.admin_port)
-        .parse()
-        .context("invalid admin bind address")?;
-
-    let auth = Arc::new(AuthStore::open_default()?);
-    let undo = Arc::new(UndoStore::default_store());
-    let route_count = cfg.routes.len();
-    let active_keys = auth.active_key_count();
-    let mode = cfg.sensitive_mode;
-    let guard_mode = cfg.guard_mode;
-    let tunnel_mode = cfg.tunnel.mode.as_str();
-
-    let quic_bind = format_host_port(&cfg.bind, cfg.quic_port);
-    let quic_port = cfg.quic_port;
+pub(crate) async fn build_engine_state(
+    cfg: WireConfig,
+    cfg_path: &Path,
+    auth: Arc<AuthStore>,
+    undo: Arc<UndoStore>,
+) -> Result<Arc<AppState>> {
     let route_entries: Vec<(String, PathBuf, wire_core::SensitiveMode)> = cfg
         .routes
         .iter()
@@ -576,6 +599,29 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
         state.index.watch_repo(slug, root, smode);
     }
 
+    Ok(state)
+}
+
+pub(crate) async fn serve_engine(
+    state: Arc<AppState>,
+    mcp_addr: SocketAddr,
+    admin_addr: SocketAddr,
+    mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let (bind, quic_port, route_count, active_keys, mode, guard_mode, tunnel_mode) = {
+        let cfg = state.config.read().await;
+        (
+            cfg.bind.clone(),
+            cfg.quic_port,
+            cfg.routes.len(),
+            state.auth.active_key_count(),
+            cfg.sensitive_mode,
+            cfg.guard_mode,
+            cfg.tunnel.mode.as_str(),
+        )
+    };
+
+    let quic_bind = format_host_port(&bind, quic_port);
     let quic_handle = match quic_bind.parse::<SocketAddr>() {
         Ok(qaddr) => match ensure_node_identity(&default_config_dir()) {
             Ok(identity) => match start_quic_listener(qaddr, &identity, "local".to_string()) {
@@ -618,10 +664,10 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
     tracing::info!("MCP endpoint:      http://{mcp_addr}/mcp");
     tracing::info!("Mission Control:   http://{admin_addr}/");
 
-    let (shutdown_tx, mut rx_mcp) = tokio::sync::watch::channel(false);
-    let mut rx_admin = shutdown_tx.subscribe();
-    let rx_metrics = shutdown_tx.subscribe();
-    let rx_notify = shutdown_tx.subscribe();
+    let (stop_tx, mut rx_mcp) = tokio::sync::watch::channel(false);
+    let mut rx_admin = stop_tx.subscribe();
+    let rx_metrics = stop_tx.subscribe();
+    let rx_notify = stop_tx.subscribe();
 
     let metrics_task = spawn_metrics_sampler(Arc::clone(&state), rx_metrics);
     let notify_task = spawn_notify_listener(Arc::clone(&state), rx_notify);
@@ -653,8 +699,12 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
             .await
     });
 
-    shutdown_signal().await;
-    let _ = shutdown_tx.send(true);
+    while !*shutdown_rx.borrow() {
+        if shutdown_rx.changed().await.is_err() {
+            break;
+        }
+    }
+    let _ = stop_tx.send(true);
     if let Some(qh) = quic_handle {
         qh.abort();
     }
@@ -669,6 +719,29 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
     admin_res.context("Admin server task panicked")??;
 
     Ok(())
+}
+
+async fn cmd_start(cfg_path: &Path) -> Result<()> {
+    let cfg = load_config(cfg_path)?;
+    let mcp_bind = format_host_port(&cfg.bind, cfg.mcp_port);
+    let mcp_addr: SocketAddr = mcp_bind
+        .parse()
+        .with_context(|| format!("invalid MCP bind address {mcp_bind}"))?;
+    let admin_addr: SocketAddr = format!("127.0.0.1:{}", cfg.admin_port)
+        .parse()
+        .context("invalid admin bind address")?;
+
+    let auth = Arc::new(AuthStore::open_default()?);
+    let undo = Arc::new(UndoStore::default_store());
+    let state = build_engine_state(cfg, cfg_path, auth, undo).await?;
+
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        let _ = shutdown_tx.send(true);
+    });
+
+    serve_engine(state, mcp_addr, admin_addr, shutdown_rx).await
 }
 
 /// Thin `axum::serve::Listener` wrapper that enables `TCP_NODELAY` on every accepted socket.
@@ -783,7 +856,7 @@ async fn cmd_status(cfg_path: &Path) -> Result<()> {
     }
 }
 
-fn format_host_port(host: &str, port: u16) -> String {
+pub(crate) fn format_host_port(host: &str, port: u16) -> String {
     if host.contains(':') && !host.starts_with('[') {
         format!("[{host}]:{port}")
     } else {

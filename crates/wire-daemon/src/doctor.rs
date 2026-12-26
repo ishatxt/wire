@@ -8,14 +8,41 @@ use wire_core::{
 };
 use wire_tools::WarmShellPool;
 
-struct CheckRow {
-    name: &'static str,
-    status: &'static str,
-    detail: String,
+pub struct DoctorCheckRow {
+    pub name: &'static str,
+    pub status: &'static str,
+    pub detail: String,
 }
+
+type CheckRow = DoctorCheckRow;
 
 /// Run end-to-end local diagnostics for config, vault permissions, ports, tools, and warm shell.
 pub async fn run_doctor(cfg_path: &Path) -> Result<()> {
+    let rows = collect_doctor_rows(cfg_path).await;
+    println!();
+    println!("wire doctor v{}", env!("CARGO_PKG_VERSION"));
+    println!("{:-<76}", "");
+    println!("{:<14} {:<8} DETAIL", "CHECK", "STATUS");
+    println!("{:-<76}", "");
+    let mut warnings = 0usize;
+    for r in &rows {
+        if r.status != "PASS" {
+            warnings += 1;
+        }
+        println!("{:<14} {:<8} {}", r.name, r.status, r.detail);
+    }
+    println!("{:-<76}", "");
+    if warnings == 0 {
+        println!("all checks passed.");
+    } else {
+        println!("{warnings} warning(s) reported.");
+    }
+    println!();
+    Ok(())
+}
+
+/// Collect diagnostic rows without printing, shared by CLI `wire doctor` and the desktop GUI.
+pub async fn collect_doctor_rows(cfg_path: &Path) -> Vec<DoctorCheckRow> {
     let mut rows = Vec::new();
     let mut mcp_port = DEFAULT_MCP_PORT;
     let mut admin_port = DEFAULT_ADMIN_PORT;
@@ -152,26 +179,7 @@ pub async fn run_doctor(cfg_path: &Path) -> Result<()> {
         }
     }
 
-    println!();
-    println!("wire doctor v{}", env!("CARGO_PKG_VERSION"));
-    println!("{:-<76}", "");
-    println!("{:<14} {:<8} DETAIL", "CHECK", "STATUS");
-    println!("{:-<76}", "");
-    let mut warnings = 0usize;
-    for r in &rows {
-        if r.status != "PASS" {
-            warnings += 1;
-        }
-        println!("{:<14} {:<8} {}", r.name, r.status, r.detail);
-    }
-    println!("{:-<76}", "");
-    if warnings == 0 {
-        println!("all checks passed.");
-    } else {
-        println!("{warnings} warning(s) reported.");
-    }
-    println!();
-    Ok(())
+    rows
 }
 
 fn check_port(name: &'static str, port: u16) -> CheckRow {
