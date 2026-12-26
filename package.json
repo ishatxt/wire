@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "start": "node scripts/serve.mjs",
-    "build": "node --check scripts/serve.mjs && node --check site/app.js",
-    "lint": "node --check scripts/serve.mjs && node --check site/app.js"
+    "build": "node --check scripts/serve.mjs && node --check site/main.js",
+    "lint": "node --check scripts/serve.mjs && node --check site/main.js"
   }
 }

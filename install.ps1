@@ -20,22 +20,22 @@ $InstallerVersion = "3.0.0"
 
 function Write-Banner {
     Write-Host ""
-    Write-Host "  ██╗    ██╗  " -ForegroundColor DarkYellow -NoNewline
+    Write-Host "  ██╗    ██╗  " -ForegroundColor White -NoNewline
     Write-Host "wire " -ForegroundColor White -NoNewline
     Write-Host "v$InstallerVersion" -ForegroundColor DarkGray
-    Write-Host "  ██║    ██║  " -ForegroundColor DarkYellow -NoNewline
+    Write-Host "  ██║    ██║  " -ForegroundColor White -NoNewline
     Write-Host "DIRECT OS CONTROL · AT WIRE SPEED" -ForegroundColor DarkGray
-    Write-Host "  ██║ █╗ ██║  " -ForegroundColor White -NoNewline
+    Write-Host "  ██║ █╗ ██║  " -ForegroundColor Gray -NoNewline
     Write-Host "───────────────────────────────────" -ForegroundColor DarkGray
-    Write-Host "  ██║███╗██║  " -ForegroundColor White -NoNewline
+    Write-Host "  ██║███╗██║  " -ForegroundColor Gray -NoNewline
     Write-Host "repo: $Repo" -ForegroundColor DarkGray
-    Write-Host "  ╚███╔███╔╝  " -ForegroundColor DarkYellow -NoNewline
+    Write-Host "  ╚███╔███╔╝  " -ForegroundColor DarkGray -NoNewline
     Write-Host "dest: $InstallDir" -ForegroundColor DarkGray
-    Write-Host "   ╚══╝╚══╝" -ForegroundColor DarkYellow
+    Write-Host "   ╚══╝╚══╝" -ForegroundColor DarkGray
     Write-Host ""
 }
 
-function Write-Step([string]$Msg) { Write-Host "  ▸ " -ForegroundColor DarkYellow -NoNewline; Write-Host $Msg }
+function Write-Step([string]$Msg) { Write-Host "  ▸ " -ForegroundColor Gray -NoNewline; Write-Host $Msg }
 function Write-Ok([string]$Msg)   { Write-Host "  ✓ " -ForegroundColor Green -NoNewline; Write-Host $Msg }
 function Write-WarnLine([string]$Msg) { Write-Host "  ! " -ForegroundColor Yellow -NoNewline; Write-Host $Msg }
 
@@ -141,7 +141,7 @@ function Invoke-WireInstall([bool]$IsUpdate) {
         Write-Ok ($(if ($IsUpdate) { "Updated wire at $BinPath" } else { "Installed wire to $BinPath" }))
         Write-Host ""
         Write-Host "  Launch wire:" -ForegroundColor White
-        Write-Host "    Double-click the wire shortcut, or run: wire" -ForegroundColor DarkYellow
+        Write-Host "    Double-click the wire shortcut, or run: wire" -ForegroundColor White
         Write-Host ""
     }
     finally {
@@ -188,11 +188,11 @@ if ($Uninstall) {
 
 Write-Host "  ┌────────────────────────────────────────┐" -ForegroundColor DarkGray
 Write-Host "  │  " -ForegroundColor DarkGray -NoNewline
-Write-Host "[1]" -ForegroundColor DarkYellow -NoNewline
+Write-Host "[1]" -ForegroundColor White -NoNewline
 Write-Host " Download & Install wire           " -NoNewline
 Write-Host "│" -ForegroundColor DarkGray
 Write-Host "  │  " -ForegroundColor DarkGray -NoNewline
-Write-Host "[2]" -ForegroundColor DarkYellow -NoNewline
+Write-Host "[2]" -ForegroundColor Gray -NoNewline
 Write-Host " Update wire                       " -NoNewline
 Write-Host "│" -ForegroundColor DarkGray
 Write-Host "  │  " -ForegroundColor DarkGray -NoNewline

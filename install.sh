@@ -43,7 +43,7 @@ EOF
   shift
 done
 
-# ── Carbon Obsidian + Signal Orange Palette (ZERO PURPLE) ─────────────────
+# ── Obsidian Monochrome + Soft Rose-Pearl Palette ────────────────────────
 USE_COLOR=0
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
   USE_COLOR=1
@@ -52,24 +52,24 @@ fi
 if [[ "$USE_COLOR" -eq 1 ]]; then
   C_RESET=$'\033[0m'
   C_BOLD=$'\033[1m'
-  C_ORANGE=$'\033[38;5;202m'
+  C_PEARL=$'\033[38;5;218m'
   C_BONE=$'\033[1;37m'
   C_SLATE=$'\033[38;5;244m'
-  C_EMERALD=$'\033[38;5;42m'
-  C_AMBER=$'\033[38;5;214m'
-  C_CRIMSON=$'\033[38;5;196m'
-  # Upgrade to truecolor Signal Orange #FF4D00 when supported
+  C_EMERALD=$'\033[38;5;78m'
+  C_AMBER=$'\033[38;5;223m'
+  C_CRIMSON=$'\033[38;5;210m'
+  # Upgrade to truecolor Blush Pearl #F2B5D4 when supported
   if [[ "${COLORTERM:-}" == *"truecolor"* || "${COLORTERM:-}" == *"24bit"* ]]; then
-    C_ORANGE=$'\033[38;2;255;77;0m'
-    C_BONE=$'\033[38;2;244;244;240m'
-    C_EMERALD=$'\033[38;2;16;185;129m'
-    C_AMBER=$'\033[38;2;245;158;11m'
-    C_CRIMSON=$'\033[38;2;244;63;94m'
+    C_PEARL=$'\033[38;2;242;181;212m'
+    C_BONE=$'\033[38;2;245;245;247m'
+    C_EMERALD=$'\033[38;2;52;211;153m'
+    C_AMBER=$'\033[38;2;245;208;169m'
+    C_CRIMSON=$'\033[38;2;251;113;133m'
   fi
 else
   C_RESET=""
   C_BOLD=""
-  C_ORANGE=""
+  C_PEARL=""
   C_BONE=""
   C_SLATE=""
   C_EMERALD=""
@@ -95,15 +95,15 @@ trap cleanup EXIT INT TERM
 
 print_banner() {
   printf "\n"
-  printf "  %s██╗    ██╗%s  %swire%s %sv%s%s\n" "$C_ORANGE" "$C_RESET" "$C_BOLD$C_BONE" "$C_RESET" "$C_SLATE" "$INSTALLER_VERSION" "$C_RESET"
-  printf "  %s██║    ██║%s  %sDIRECT OS CONTROL · AT WIRE SPEED%s\n" "$C_ORANGE" "$C_RESET" "$C_SLATE" "$C_RESET"
+  printf "  %s██╗    ██╗%s  %s· · %s%s●%s  %swire%s %sv%s%s\n" "$C_BONE" "$C_RESET" "$C_SLATE" "$C_RESET" "$C_PEARL" "$C_RESET" "$C_BOLD$C_BONE" "$C_RESET" "$C_SLATE" "$INSTALLER_VERSION" "$C_RESET"
+  printf "  %s██║    ██║%s  %s· ● ·%s  %sDIRECT OS CONTROL · AT WIRE SPEED%s\n" "$C_BONE" "$C_RESET" "$C_SLATE" "$C_RESET" "$C_SLATE" "$C_RESET"
   printf "  %s██║ █╗ ██║%s  %s───────────────────────────────────%s\n" "$C_BONE" "$C_RESET" "$C_SLATE" "$C_RESET"
-  printf "  %s██║███╗██║%s  %srepo:%s %s\n" "$C_BONE" "$C_RESET" "$C_SLATE" "$C_RESET" "$REPO"
-  printf "  %s╚███╔███╔╝%s  %sdest:%s %s\n" "$C_ORANGE" "$C_RESET" "$C_SLATE" "$C_RESET" "$INSTALL_DIR"
-  printf "  %s ╚══╝╚══╝ %s\n\n" "$C_ORANGE" "$C_RESET"
+  printf "  %s██║███╗██║%s  %srepo:%s %s\n" "$C_SLATE" "$C_RESET" "$C_SLATE" "$C_RESET" "$REPO"
+  printf "  %s╚███╔███╔╝%s  %sdest:%s %s\n" "$C_PEARL" "$C_RESET" "$C_SLATE" "$C_RESET" "$INSTALL_DIR"
+  printf "  %s ╚══╝╚══╝ %s\n\n" "$C_SLATE" "$C_RESET"
 }
 
-info() { printf "  %s▸%s %s\n" "$C_ORANGE" "$C_RESET" "$1"; }
+info() { printf "  %s▸%s %s\n" "$C_PEARL" "$C_RESET" "$1"; }
 ok()   { printf "  %s✓%s %s\n" "$C_EMERALD" "$C_RESET" "$1"; }
 warn() { printf "  %s!%s %s\n" "$C_AMBER" "$C_RESET" "$1" >&2; }
 die()  { printf "  %s✗%s %s\n" "$C_CRIMSON" "$C_RESET" "$1" >&2; exit 1; }
@@ -193,7 +193,7 @@ download_with_progress() {
       pct_label="$((cur_bytes / 1024)) KB"
     fi
     printf "\r  %s%s%s Downloading %s %s[%s]%s %s   " \
-      "$C_ORANGE" "$frame" "$C_RESET" "$label" "$C_ORANGE" "$bar" "$C_RESET" "$pct_label"
+      "$C_PEARL" "$frame" "$C_RESET" "$label" "$C_PEARL" "$bar" "$C_RESET" "$pct_label"
     i=$((i + 1))
     sleep 0.08
   done
@@ -252,11 +252,20 @@ install_desktop_entry() {
   local exec_path="$1"
   mkdir -p "$DESKTOP_DIR" "$ICON_DIR"
   cat > "$ICON_FILE" <<'EOF'
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <rect width="256" height="256" rx="48" fill="#07080A"/>
-  <rect x="20" y="20" width="216" height="216" rx="36" fill="#0E1014" stroke="#262A34" stroke-width="6"/>
-  <path d="M56 76h30l24 84 18-56 18 56 24-84h30l-38 112h-26l-18-50-18 50H94L56 76z" fill="#F4F4F0"/>
-  <circle cx="128" cy="56" r="10" fill="#FF4D00"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <rect width="256" height="256" rx="64" fill="#050506"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#0B0B0D" stroke="rgba(255,255,255,0.12)" stroke-width="6"/>
+  <path d="M48 88L80 184L120 108L160 184L192 88" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M66 88L87 156L120 92L153 156L174 88" stroke="rgba(255,255,255,0.34)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="192" cy="44" r="6" fill="rgba(255,255,255,0.28)"/>
+  <circle cx="208" cy="44" r="6" fill="rgba(255,255,255,0.52)"/>
+  <circle cx="224" cy="44" r="6" fill="#F2B5D4"/>
+  <circle cx="192" cy="60" r="6" fill="rgba(255,255,255,0.18)"/>
+  <circle cx="208" cy="60" r="6" fill="rgba(255,255,255,0.72)"/>
+  <circle cx="224" cy="60" r="6" fill="rgba(255,255,255,0.32)"/>
+  <circle cx="192" cy="76" r="6" fill="rgba(255,255,255,0.14)"/>
+  <circle cx="208" cy="76" r="6" fill="rgba(255,255,255,0.28)"/>
+  <circle cx="224" cy="76" r="6" fill="rgba(255,255,255,0.18)"/>
 </svg>
 EOF
   cat > "$DESKTOP_FILE" <<EOF
@@ -332,8 +341,8 @@ do_install_or_update() {
     else
       printf "\n"
       printf "  %sChoose package format:%s\n" "$C_BOLD$C_BONE" "$C_RESET"
-      printf "    %s[1]%s Desktop AppImage %s(recommended — icon + ~/.local/bin/wire)%s\n" "$C_ORANGE" "$C_RESET" "$C_SLATE" "$C_RESET"
-      printf "    %s[2]%s CLI Binary tarball %s(wire-linux-amd64.tar.gz)%s\n\n" "$C_ORANGE" "$C_RESET" "$C_SLATE" "$C_RESET"
+      printf "    %s[1]%s Desktop AppImage %s(recommended — icon + ~/.local/bin/wire)%s\n" "$C_PEARL" "$C_RESET" "$C_SLATE" "$C_RESET"
+      printf "    %s[2]%s CLI Binary tarball %s(wire-linux-amd64.tar.gz)%s\n\n" "$C_PEARL" "$C_RESET" "$C_SLATE" "$C_RESET"
       local pick=""
       prompt_read "  Select [1-2] (default 1): " pick
       case "${pick:-1}" in
@@ -384,15 +393,15 @@ do_install_or_update() {
     *)
       printf "\n"
       warn "${INSTALL_DIR} is not on your PATH yet."
-      printf "    %sexport PATH=\"%s:\$PATH\"%s\n" "$C_ORANGE" "$INSTALL_DIR" "$C_RESET"
+      printf "    %sexport PATH=\"%s:\$PATH\"%s\n" "$C_PEARL" "$INSTALL_DIR" "$C_RESET"
       ;;
   esac
 
   printf "\n  %sLaunch wire:%s\n" "$C_BOLD$C_BONE" "$C_RESET"
   if [[ "$kind" == "appimage" ]]; then
-    printf "    %sDouble-click 'wire' in your app menu, or run:%s %swire%s\n\n" "$C_SLATE" "$C_RESET" "$C_ORANGE" "$C_RESET"
+    printf "    %sDouble-click 'wire' in your app menu, or run:%s %swire%s\n\n" "$C_SLATE" "$C_RESET" "$C_PEARL" "$C_RESET"
   else
-    printf "    %swire%s %s(GUI) or%s %swire start%s %s(headless)%s\n\n" "$C_ORANGE" "$C_RESET" "$C_SLATE" "$C_RESET" "$C_ORANGE" "$C_RESET" "$C_SLATE" "$C_RESET"
+    printf "    %swire%s %s(GUI) or%s %swire start%s %s(headless)%s\n\n" "$C_PEARL" "$C_RESET" "$C_SLATE" "$C_RESET" "$C_PEARL" "$C_RESET" "$C_SLATE" "$C_RESET"
   fi
 }
 
@@ -425,8 +434,8 @@ do_uninstall() {
 
 show_menu() {
   printf "  %s┌────────────────────────────────────────┐%s\n" "$C_SLATE" "$C_RESET"
-  printf "  %s│%s  %s[1]%s Download & Install wire           %s│%s\n" "$C_SLATE" "$C_RESET" "$C_ORANGE" "$C_RESET" "$C_SLATE" "$C_RESET"
-  printf "  %s│%s  %s[2]%s Update wire                       %s│%s\n" "$C_SLATE" "$C_RESET" "$C_ORANGE" "$C_RESET" "$C_SLATE" "$C_RESET"
+  printf "  %s│%s  %s[1]%s Download & Install wire           %s│%s\n" "$C_SLATE" "$C_RESET" "$C_PEARL" "$C_RESET" "$C_SLATE" "$C_RESET"
+  printf "  %s│%s  %s[2]%s Update wire                       %s│%s\n" "$C_SLATE" "$C_RESET" "$C_PEARL" "$C_RESET" "$C_SLATE" "$C_RESET"
   printf "  %s│%s  %s[3]%s Uninstall wire                    %s│%s\n" "$C_SLATE" "$C_RESET" "$C_CRIMSON" "$C_RESET" "$C_SLATE" "$C_RESET"
   printf "  %s│%s  %s[4]%s Cancel                            %s│%s\n" "$C_SLATE" "$C_RESET" "$C_SLATE" "$C_RESET" "$C_SLATE" "$C_RESET"
   printf "  %s└────────────────────────────────────────┘%s\n\n" "$C_SLATE" "$C_RESET"

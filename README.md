@@ -40,12 +40,12 @@ Download `wire-x86_64.AppImage` (Linux) or `wire-windows-amd64.zip` (Windows) fr
   - Execution & tasks: `run_shell` (persistent sub-5ms warm shell per route with WebSocket live takeover), `run_task`, `task_status`, `task_cancel`, `list_tasks`
   - Host integration: `system_stats` (`sysinfo`), `clipboard_read`, `clipboard_write` (`arboard`, headless-safe)
 - **`crates/wire-tunnel`** — Pure-Rust auto-reconnecting tunnel supervisor supporting `local`, `cloudflare-quick`, `cloudflare-named`, and `ngrok`. Detects sleep/wake wall-clock jumps (>15s), restarts with `2s → 5s → 15s` backoff, passes tokens via environment variables only, and emits live `tunnel_status` SSE updates.
-- **`crates/wire-gui`** — Pure-Rust native desktop Control Center (`eframe`/`egui` + `rfd` native folder picker + `open`) with Matte Carbon Obsidian & Signal Orange (`#FF4D00`) styling, embedded geometric `W` icon, 5 tabs (**Home**, **Folders**, **Keys**, **Tunnel & Mesh**, **Settings & Diagnostics**), live Amber approval popup banner, and zero-setup first-run auto-initialization.
+- **`crates/wire-gui`** — Pure-Rust native desktop Control Center (`eframe`/`egui` + `rfd` native folder picker + `open`) with **Obsidian Monochrome Glass × Blush Pearl (`#F2B5D4`)** styling, custom dot-matrix painter widgets, embedded geometric `W` + dot-matrix icon, beginner 3-step Welcome onboarding, 5 tabs (**Home**, **Folders**, **Keys**, **Tunnel & Mesh**, **Settings & Diagnostics**), and live Amber approval popup banner.
 - **`crates/wire-daemon`** (`wire` binary) — Dual-mode entry (zero args / `wire gui` launches native desktop app; any CLI subcommand runs headless) optimized with `opt-level = 3`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`, and `mimalloc` global allocator:
   - Dynamic `RwLock<Option<Bytes>>` `tools/list` cache merging enabled WASM plugin schemas
   - `TCP_NODELAY` on accepted MCP and Admin sockets, `tower-http` gzip/deflate (skipping SSE)
   - 60-slot `MetricsHistory` ring buffer (5s cadence) plus live Index, Delta, Fleet, and Sandbox telemetry
-  - Embedded **Matte Carbon Obsidian & Signal Orange (`#FF4D00`)** Mission Control dashboard (`assets/dashboard.html`) with **Fleet Mesh**, **Live WebSocket Terminal + Takeover**, **WASM Plugins**, and **Traces & pure-SVG Flamegraph**
+  - Embedded **Obsidian Monochrome Glass × Nothing OS Dot-Matrix × Blush Pearl (`#F2B5D4`)** Mission Control dashboard (`assets/dashboard.html`) with Welcome onboarding, dual Dark/Light frosted glass themes, **Fleet Mesh**, **Live WebSocket Terminal + Takeover**, **WASM Plugins**, and **Traces & pure-SVG Flamegraph**
 
 ## Quickstart
 

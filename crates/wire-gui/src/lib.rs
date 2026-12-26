@@ -61,6 +61,7 @@ mod tests {
         let path = dir.path().join("gui.json");
         let prefs = GuiPreferences {
             auto_start_engine: false,
+            show_welcome: false,
         };
         save_preferences(&path, &prefs).expect("save");
         let loaded = load_preferences(&path);

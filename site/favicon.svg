@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#050506"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+  <!-- Outer conduit W -->
+  <path d="M12 22L20 46L30 27L40 46L48 22" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Inner parallel hairline conduit -->
+  <path d="M16.5 22L21.8 39L30 23L38.2 39L43.5 22" stroke="rgba(255,255,255,0.34)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 3x3 Nothing-style dot-matrix terminal cluster (upper right) -->
+  <circle cx="48" cy="11" r="1.45" fill="rgba(255,255,255,0.28)"/>
+  <circle cx="52" cy="11" r="1.45" fill="rgba(255,255,255,0.52)"/>
+  <circle cx="56" cy="11" r="1.45" fill="#F2B5D4"/>
+  <circle cx="48" cy="15" r="1.45" fill="rgba(255,255,255,0.18)"/>
+  <circle cx="52" cy="15" r="1.45" fill="rgba(255,255,255,0.72)"/>
+  <circle cx="56" cy="15" r="1.45" fill="rgba(255,255,255,0.32)"/>
+  <circle cx="48" cy="19" r="1.45" fill="rgba(255,255,255,0.14)"/>
+  <circle cx="52" cy="19" r="1.45" fill="rgba(255,255,255,0.28)"/>
+  <circle cx="56" cy="19" r="1.45" fill="rgba(255,255,255,0.18)"/>
+</svg>

@@ -19,7 +19,7 @@ use wire_core::{
 };
 use wire_gui::{
     ensure_first_run_config, launch_gui, load_preferences, preferences_path, save_preferences,
-    ApprovalItem, DiagnosticRow, FleetNodeSummary, GuiBridge, GuiCommand, GuiPreferences,
+    ApprovalItem, DiagnosticRow, FleetNodeSummary, GuiBridge, GuiCommand,
     GuiSnapshot, KeySummary, RouteSummary,
 };
 
@@ -444,9 +444,8 @@ pub fn run_desktop_gui(cfg_path: PathBuf) -> Result<()> {
                                 });
                             }
                             GuiCommand::SetAutoStart(enabled) => {
-                                let next = GuiPreferences {
-                                    auto_start_engine: enabled,
-                                };
+                                let mut next = load_preferences(&prefs_file);
+                                next.auto_start_engine = enabled;
                                 let res = save_preferences(&prefs_file, &next);
                                 host_bridge.update_snapshot(|s| {
                                     s.auto_start_engine = enabled;

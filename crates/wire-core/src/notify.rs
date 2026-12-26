@@ -132,9 +132,9 @@ pub fn build_webhook_payload(url: &str, msg: &AlertMessage) -> (WebhookKind, Val
     let body = match kind {
         WebhookKind::Discord => {
             let color = match msg.severity.as_str() {
-                "critical" => 0xF43F5E,
-                "warning" => 0xF59E0B,
-                _ => 0xFF4D00,
+                "critical" => 0xFB7185,
+                "warning" => 0xF5D0A9,
+                _ => 0xF2B5D4,
             };
             json!({
                 "username": "wire",

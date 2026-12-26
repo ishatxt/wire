@@ -1,865 +1,551 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>wire — Direct OS Control. At Wire Speed.</title>
-  <meta name="description" content="Ultra-fast, lightweight, always-on Rust MCP daemon for controlling any OS from AI assistants. Single binary, 4.2 MB idle RAM, sub-5ms warm shell." />
-  <meta property="og:title" content="wire — Direct OS Control. At Wire Speed." />
-  <meta property="og:description" content="Single Rust binary MCP controller with hard repo jails, sub-5ms warm shells, time-travel undo, and encrypted tunnels." />
-  <meta property="og:type" content="website" />
-  <meta name="theme-color" content="#050506" />
-
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-
-  <link rel="stylesheet" href="./styles.css" />
-</head>
-<body class="no-js">
-  <!-- Subtle SVG Film Grain Overlay -->
-  <svg class="grain-svg" aria-hidden="true" width="0" height="0">
-    <filter id="wire-noise">
-      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="2" stitchTiles="stitch" />
-      <feColorMatrix type="saturate" values="0" />
-    </filter>
-  </svg>
-  <div class="grain-overlay" aria-hidden="true"></div>
-
-  <!-- ══ 0. GLOBAL FIXED PRECISION NAV (56px) ════════════════════ -->
-  <header class="topbar" id="topbar">
-    <div class="topbar-inner">
-      <a href="#top" class="brand" aria-label="wire home">
-        <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-          <rect x="1.5" y="1.5" width="25" height="25" stroke="currentColor" stroke-width="1.5" />
-          <path d="M5 17H9.5L12 9L15.5 20L18.5 13H23" stroke="#FF4D00" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" />
-        </svg>
-        <span class="brand-word">wire</span>
-        <span class="brand-ver">v3.0.0</span>
-      </a>
-
-      <nav class="nav-links" aria-label="Primary">
-        <a href="#architecture" class="nav-link"><span class="nav-idx">01</span> ARCHITECTURE</a>
-        <a href="#benchmarks" class="nav-link"><span class="nav-idx">02</span> BENCHMARKS</a>
-        <a href="#specs" class="nav-link"><span class="nav-idx">03</span> SECURITY</a>
-        <a href="#download" class="nav-link"><span class="nav-idx">04</span> DOWNLOAD</a>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>wire — Direct OS Control. At Wire Speed.</title>
+    <meta
+      name="description"
+      content="Pure Rust MCP server, native desktop Control Center, kernel sandboxing, and sub-1ms code indexing for AI agents."
+    />
+    <meta property="og:title" content="wire — Direct OS Control. At Wire Speed." />
+    <meta
+      property="og:description"
+      content="Pure Rust MCP server, native desktop Control Center, kernel sandboxing, and sub-1ms code indexing for AI agents."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+    <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+    <script defer src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js"></script>
+  </head>
+  <body>
+    <!-- Floating Frosted Pill Navbar -->
+    <div class="navbar-wrap">
+      <nav class="navbar" aria-label="Primary navigation">
+        <a href="#top" class="nav-brand">
+          <img src="./favicon.svg" alt="wire logo" width="26" height="26" />
+          <span>wire</span>
+        </a>
+        <div class="nav-links">
+          <a href="#preview">Architecture</a>
+          <a href="#capabilities">Capabilities</a>
+          <a href="#how-it-works">How It Works</a>
+          <a href="#install">Install</a>
+          <a href="https://github.com/ishatxt/wire" target="_blank" rel="noopener">GitHub</a>
+        </div>
+        <div class="nav-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            id="themeToggle"
+            aria-label="Toggle monochrome light theme"
+            title="Switch Obsidian / Alabaster theme"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="12" cy="12" r="4.5" />
+              <path
+                d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"
+              />
+            </svg>
+          </button>
+          <a href="#install" class="btn-pill sm btn-primary">Download v3.0</a>
+        </div>
       </nav>
-
-      <div class="nav-actions">
-        <a href="https://github.com/ishatxt/wire" class="nav-gh" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-            <path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-1.04-.01-1.88-2.78.62-3.37-1.21-3.37-1.21-.46-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.36 1.12 2.93.86.09-.66.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05a9.35 9.35 0 0 1 5 0c1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49A10.22 10.22 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z" />
-          </svg>
-          <span>GH</span>
-        </a>
-        <a href="#download" class="btn btn-orange btn-sm magnetic" data-magnetic>
-          <span class="btn-label">GET WIRE &#8599;</span>
-        </a>
-        <button type="button" class="nav-burger" id="navBurger" aria-label="Toggle menu" aria-expanded="false">
-          <span></span><span></span>
-        </button>
-      </div>
     </div>
-    <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
-  </header>
 
-  <!-- Mobile Drawer -->
-  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
-    <a href="#architecture" class="drawer-link"><span>01</span> ARCHITECTURE</a>
-    <a href="#benchmarks" class="drawer-link"><span>02</span> BENCHMARKS</a>
-    <a href="#specs" class="drawer-link"><span>03</span> SECURITY</a>
-    <a href="#download" class="drawer-link"><span>04</span> DOWNLOAD</a>
-    <a href="https://github.com/ishatxt/wire" class="drawer-link" target="_blank" rel="noopener noreferrer"><span>&#8599;</span> GITHUB REPOSITORY</a>
-  </div>
-
-  <main id="top">
-    <!-- ══ 1. KINETIC HERO SECTION (100vh ARCHITECTURAL GRID) ════ -->
-    <section class="hero" id="hero">
-      <div class="blueprint-grid" aria-hidden="true">
-        <div class="bp-col"></div>
-        <div class="bp-col"></div>
-        <div class="bp-col"></div>
-        <div class="bp-col"></div>
-      </div>
-
-      <div class="hero-frame">
-        <span class="crosshair ch-tl" aria-hidden="true">+</span>
-        <span class="crosshair ch-tr" aria-hidden="true">+</span>
-        <span class="crosshair ch-bl" aria-hidden="true">+</span>
-        <span class="crosshair ch-br" aria-hidden="true">+</span>
-
-        <div class="hero-meta-bar">
-          <div class="meta-live">
-            <span class="pulse-dot" aria-hidden="true"></span>
-            <span>DAEMON READY · MCP 2024-11-05 · LINUX / MACOS / WINDOWS</span>
-          </div>
-          <div class="meta-coords">SYS.SPEC // REV 04.0 // MIT LICENSE</div>
+    <main id="top">
+      <!-- 1. FULL-VIEWPORT 3D HERO -->
+      <section class="hero" aria-label="Hero">
+        <div class="hero-canvas-wrap">
+          <canvas id="heroCanvas" aria-hidden="true"></canvas>
+          <div id="heroFallback" class="hero-fallback" aria-hidden="true"></div>
         </div>
+        <div class="hero-scrim" aria-hidden="true"></div>
 
-        <div class="hero-body">
-          <div class="hero-left">
-            <div class="hero-headline-wrap">
-              <h1 class="hero-title" id="heroTitle">
-                <span class="line-mask"><span class="line-inner">DIRECT OS</span></span>
-                <span class="line-mask"><span class="line-inner">CONTROL.</span></span>
-                <span class="line-mask"><span class="line-inner accent-line">AT WIRE SPEED.</span></span>
-              </h1>
+        <div class="container hero-content">
+          <div class="hero-kicker">
+            <span class="dot"></span>
+            <span>PURE RUST · v3.0 DESKTOP &amp; MCP ENGINE</span>
+          </div>
+          <h1 class="hero-title">
+            Direct OS Control.<br />
+            <span class="pearl-line">At Wire Speed.</span>
+          </h1>
+          <p class="hero-sub">
+            A single 4.5&nbsp;MB binary that connects Gemini CLI, Claude Desktop, and Cursor to
+            your local projects inside strict repo jails, kernel sandboxes, and instant undo
+            snapshots.
+          </p>
+          <div class="hero-ctas">
+            <a
+              href="https://github.com/ishatxt/wire/releases/latest/download/wire-linux-x86_64.AppImage"
+              class="btn-pill lg btn-primary"
+            >
+              Download Desktop App
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 4v12m0 0l-5-5m5 5l5-5M5 20h14" />
+              </svg>
+            </a>
+            <a href="#install" class="btn-pill lg btn-glass">Quick Install CLI</a>
+          </div>
 
-              <p class="hero-sub">
-                An ultra-fast, always-on Rust MCP device controller that lets AI assistants safely read, search, edit, and execute across your machine with minimal RAM and deterministic latency.
+          <div class="trust-strip">
+            <span><i></i>Zero Electron &amp; Node.js</span>
+            <span><i></i>AES-256-GCM + Argon2id Vault</span>
+            <span><i></i>Linux + Windows Native</span>
+            <span><i></i>MIT Open Source</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. SCROLL-ANIMATED LIVE DASHBOARD PREVIEW STAGE -->
+      <section class="section preview-stage dot-field" id="preview">
+        <div class="container">
+          <div class="section-eyebrow">Mission Control Preview</div>
+          <h2 class="section-title">Embedded telemetry. Zero bloat.</h2>
+          <p class="section-sub">
+            A single-file dashboard compiled straight into the Rust binary serves live dot-matrix
+            counters, approval queues, diff rollbacks, and trace replay on port 5555.
+          </p>
+
+          <div class="glass-card preview-window reveal" id="previewWindow">
+            <div class="preview-chrome">
+              <div class="chrome-dots"><span></span><span></span><span></span></div>
+              <div class="chrome-url">http://127.0.0.1:5555 — Mission Control</div>
+              <div class="chrome-live">SSE LIVE</div>
+            </div>
+            <div class="preview-body">
+              <div class="dot-tiles-grid">
+                <div class="dot-tile">
+                  <div class="dot-tile-head"><span>MCP CALLS</span><span>REQ/M</span></div>
+                  <canvas id="tileCalls" height="54" aria-label="Live MCP calls dot-matrix display"></canvas>
+                </div>
+                <div class="dot-tile">
+                  <div class="dot-tile-head"><span>AVG LATENCY</span><span>MS</span></div>
+                  <canvas id="tileLatency" height="54" aria-label="Live latency dot-matrix display"></canvas>
+                </div>
+                <div class="dot-tile">
+                  <div class="dot-tile-head"><span>SYSTEM PULSE</span><span>RAM 4.5M</span></div>
+                  <canvas id="tilePulse" height="54" aria-label="System pulse dot-matrix display"></canvas>
+                </div>
+              </div>
+
+              <div class="preview-chart-card">
+                <div class="chart-head">
+                  <div class="chart-title">Execution Latency &amp; Throughput</div>
+                  <div class="chart-readout" id="chartReadout">
+                    Hover chart to inspect · <strong>3.2 ms</strong> avg
+                  </div>
+                </div>
+                <canvas id="previewChart" height="220" aria-label="Interactive latency area chart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. ASYMMETRIC BENTO FEATURE SHOWCASE -->
+      <section class="section" id="capabilities">
+        <div class="container">
+          <div class="section-eyebrow">Architecture</div>
+          <h2 class="section-title">Built for hard guarantees.</h2>
+          <p class="section-sub">
+            Every layer—from trigram code indexing to OS sandboxing and QUIC mesh routing—runs in
+            pure Rust with zero runtime dependencies.
+          </p>
+
+          <div class="bento-grid">
+            <!-- AST Map -->
+            <article class="glass-card bento-card bento-span-7 reveal">
+              <div>
+                <div class="bento-tag">wire-index · Sub-1ms Engine</div>
+                <h3>Trigram Search &amp; AST Code Map</h3>
+                <p>
+                  Indexes thousands of source files in memory and returns compact delta context so
+                  your AI reads only changed symbols instead of burning context windows.
+                </p>
+              </div>
+              <div class="ast-tree">
+                <div><span class="pk">fn</span> <span class="hl">dispatch_mcp_tool</span>(route: &amp;Route, call: ToolCall) -&gt; Result&lt;Json&gt; <span class="ok">// 0.41ms</span></div>
+                <div>&nbsp;&nbsp;├─ <span class="hl">sandbox::apply</span>(route.jail_root, LandlockV3) <span class="ok">// enforced</span></div>
+                <div>&nbsp;&nbsp;├─ <span class="hl">undo::snapshot</span>(target_files) <span class="ok">// sha256 verified</span></div>
+                <div>&nbsp;&nbsp;└─ <span class="hl">delta::pack</span>(symbols_touched, <span class="pk">-85% tokens</span>)</div>
+              </div>
+            </article>
+
+            <!-- Panic Kill-Switch Interactive Demo -->
+            <article class="glass-card bento-card bento-span-5 reveal">
+              <div>
+                <div class="bento-tag">wire-sandbox · Kernel Isolation</div>
+                <h3>Landlock &amp; Instant Kill-Switch</h3>
+                <p>
+                  Enforces OS-level folder boundaries on Linux Landlock and Windows Job Objects.
+                  Freeze every active AI session in a single click.
+                </p>
+              </div>
+              <div class="panic-demo" id="panicDemo">
+                <div class="panic-state">
+                  <strong id="panicStatusText">ENGINE ARMED · GUARDED</strong>
+                  <span id="panicSubText">Writes await explicit human approval</span>
+                </div>
+                <button type="button" class="panic-toggle" id="panicToggle">LOCK NOW</button>
+              </div>
+            </article>
+
+            <!-- Time-Travel Undo -->
+            <article class="glass-card bento-card bento-span-4 reveal">
+              <div>
+                <div class="bento-tag">Time-Travel Undo</div>
+                <h3>One-Click Diff Rollback</h3>
+                <p>
+                  Every AI edit captures a before-image inside your repo jail so bad refactors
+                  revert cleanly in milliseconds.
+                </p>
+              </div>
+              <div class="diff-box">
+                <div class="diff-del">- timeout_ms: 30_000,</div>
+                <div class="diff-add">+ timeout_ms: 4_500,</div>
+                <div style="margin-top: 6px; color: var(--text-dim)">Snapshot #14 · Ready to restore</div>
+              </div>
+            </article>
+
+            <!-- QUIC Fleet Mesh -->
+            <article class="glass-card bento-card bento-span-4 reveal">
+              <div>
+                <div class="bento-tag">wire-mesh · QUIC Transport</div>
+                <h3>Multi-Device Fleet Mesh</h3>
+                <p>
+                  Link workstations, build servers, and laptops with <span class="mono">wire join</span> over encrypted
+                  peer tunnels and zero central relay.
+                </p>
+              </div>
+              <svg class="mesh-svg" viewBox="0 0 320 148" fill="none" aria-label="QUIC Fleet Mesh topology">
+                <line x1="68" y1="84" x2="160" y2="38" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
+                <line x1="160" y1="38" x2="254" y2="86" stroke="rgba(242,181,212,0.55)" stroke-width="1.4" />
+                <line x1="68" y1="84" x2="254" y2="86" stroke="rgba(255,255,255,0.16)" stroke-width="1.2" />
+                <line x1="160" y1="38" x2="160" y2="118" stroke="rgba(255,255,255,0.18)" stroke-width="1.2" />
+
+                <circle cx="160" cy="38" r="14" fill="rgba(242,181,212,0.16)" stroke="#F2B5D4" stroke-width="1.5" />
+                <circle cx="160" cy="38" r="4" fill="#F2B5D4" />
+                <text x="160" y="16" text-anchor="middle" fill="#F5F5F7" font-family="Space Mono, monospace" font-size="10">@hub-linux</text>
+
+                <circle cx="68" cy="84" r="11" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.35)" stroke-width="1.2" />
+                <circle cx="68" cy="84" r="3.5" fill="#34D399" />
+                <text x="68" y="110" text-anchor="middle" fill="#9A9AA6" font-family="Space Mono, monospace" font-size="9.5">@laptop</text>
+
+                <circle cx="254" cy="86" r="11" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.35)" stroke-width="1.2" />
+                <circle cx="254" cy="86" r="3.5" fill="#34D399" />
+                <text x="254" y="112" text-anchor="middle" fill="#9A9AA6" font-family="Space Mono, monospace" font-size="9.5">@gpu-box</text>
+
+                <circle cx="160" cy="118" r="9" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.28)" stroke-width="1.2" />
+                <circle cx="160" cy="118" r="3" fill="#F5D0A9" />
+                <text x="160" y="140" text-anchor="middle" fill="#9A9AA6" font-family="Space Mono, monospace" font-size="9.5">@win-dev</text>
+              </svg>
+            </article>
+
+            <!-- WASM Plugins & Traces -->
+            <article class="glass-card bento-card bento-span-4 reveal">
+              <div>
+                <div class="bento-tag">wire-wasm &amp; wire-trace</div>
+                <h3>Sandboxed Plugins &amp; Flamegraphs</h3>
+                <p>
+                  Hot-reload custom WASM tools without restarting the daemon and replay any recorded
+                  session span by span.
+                </p>
+              </div>
+              <div class="flame-stack">
+                <div class="flame-row">
+                  <span>auth::vault</span>
+                  <div class="flame-track"><div class="flame-bar" style="width: 24%"></div></div>
+                </div>
+                <div class="flame-row">
+                  <span>index::query</span>
+                  <div class="flame-track"><div class="flame-bar pearl" style="width: 46%"></div></div>
+                </div>
+                <div class="flame-row">
+                  <span>wasm::exec</span>
+                  <div class="flame-track"><div class="flame-bar" style="width: 68%"></div></div>
+                </div>
+                <div class="flame-row">
+                  <span>trace::flush</span>
+                  <div class="flame-track"><div class="flame-bar" style="width: 18%"></div></div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. METRICS BAND -->
+      <section class="metrics-band" aria-label="Performance metrics">
+        <div class="container metrics-grid">
+          <div class="metric-item reveal">
+            <div class="metric-num pearl" data-count="5" data-prefix="< " data-suffix="ms">&lt; 5ms</div>
+            <div class="metric-label">Median local tool dispatch latency</div>
+          </div>
+          <div class="metric-item reveal">
+            <div class="metric-num" data-count="4.5" data-prefix="~" data-suffix=" MB">~4.5 MB</div>
+            <div class="metric-label">Resident memory overhead at idle</div>
+          </div>
+          <div class="metric-item reveal">
+            <div class="metric-num" data-count="85" data-suffix="%">85%</div>
+            <div class="metric-label">Context tokens saved with delta maps</div>
+          </div>
+          <div class="metric-item reveal">
+            <div class="metric-num" data-count="0">0</div>
+            <div class="metric-label">Node.js, Electron, or cloud dependencies</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. HOW TO USE IN 30 SECONDS -->
+      <section class="section dot-field" id="how-it-works">
+        <div class="container">
+          <div class="section-eyebrow">Quick Start</div>
+          <h2 class="section-title">How to use in 30 seconds.</h2>
+          <p class="section-sub">
+            Double-click the desktop app or run the one-line installer. No config files or terminal
+            flags required.
+          </p>
+
+          <div class="steps-grid">
+            <article class="glass-card step-card reveal">
+              <div class="step-idx">STEP 01</div>
+              <h3>Pick a Project Folder</h3>
+              <p>
+                Open the wire Control Center and select the directory you want to share. Every tool
+                stays strictly jailed inside that path.
               </p>
+            </article>
+            <article class="glass-card step-card reveal">
+              <div class="step-idx">STEP 02</div>
+              <h3>Copy Your AI Config</h3>
+              <p>
+                Click Copy JSON Config and paste it into Gemini CLI, Claude Desktop, or Cursor.
+                Bearer keys are encrypted locally with AES-256-GCM.
+              </p>
+            </article>
+            <article class="glass-card step-card reveal">
+              <div class="step-idx">STEP 03</div>
+              <h3>Control &amp; Approve Safely</h3>
+              <p>
+                Watch live calls in the <span class="mono">:5555</span> dashboard, approve guarded writes from one banner,
+                or hit Panic Kill-Switch anytime.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. DOWNLOADS & CLI INSTALLER MATRIX -->
+      <section class="section" id="install">
+        <div class="container">
+          <div class="section-eyebrow">Releases · v3.0.0</div>
+          <h2 class="section-title">Download wire.</h2>
+          <p class="section-sub">
+            Native builds for Linux and Windows published straight from GitHub Actions with SHA-256
+            checksum verification.
+          </p>
+
+          <div class="downloads-grid">
+            <!-- Linux Tarball -->
+            <article class="glass-card dl-card reveal">
+              <div>
+                <span class="dl-badge">Linux · CLI &amp; Server</span>
+                <h3>Portable .tar.gz</h3>
+                <div class="dl-meta">x86_64 · Headless &amp; Desktop</div>
+                <p class="dl-desc">
+                  Ideal for SSH servers, CI runners, and minimal Linux boxes running the daemon and
+                  <span class="mono">:5555</span> web dashboard.
+                </p>
+              </div>
+              <a
+                href="https://github.com/ishatxt/wire/releases/latest/download/wire-linux-x86_64.tar.gz"
+                class="btn-pill btn-glass"
+              >
+                Download .tar.gz
+              </a>
+            </article>
+
+            <!-- Featured Linux AppImage (Stark Inverted White) -->
+            <article class="glass-card dl-card featured reveal">
+              <div>
+                <span class="dl-badge">Recommended · Linux Desktop</span>
+                <h3>AppImage Bundle</h3>
+                <div class="dl-meta">x86_64 · Native egui Control Center</div>
+                <p class="dl-desc">
+                  Double-click to launch the pure-Rust desktop app with zero terminal windows, tray
+                  controls, and automatic first-run setup.
+                </p>
+              </div>
+              <a
+                href="https://github.com/ishatxt/wire/releases/latest/download/wire-linux-x86_64.AppImage"
+                class="btn-pill lg btn-invert"
+              >
+                Download AppImage
+              </a>
+            </article>
+
+            <!-- Windows Zip -->
+            <article class="glass-card dl-card reveal">
+              <div>
+                <span class="dl-badge">Windows · Desktop &amp; CLI</span>
+                <h3>Windows .zip</h3>
+                <div class="dl-meta">x86_64 · Win10 / Win11</div>
+                <p class="dl-desc">
+                  Includes the native <span class="mono">wire.exe</span> Control Center, Job Object sandbox enforcement,
+                  and full CLI subcommands.
+                </p>
+              </div>
+              <a
+                href="https://github.com/ishatxt/wire/releases/latest/download/wire-windows-x86_64.zip"
+                class="btn-pill btn-glass"
+              >
+                Download .zip
+              </a>
+            </article>
+          </div>
+
+          <div class="cli-box">
+            <div class="glass-card cmd-card reveal">
+              <div class="cmd-label">
+                <span>Linux · One-Line Installer</span>
+                <span>install.sh</span>
+              </div>
+              <div class="cmd-line">
+                <code id="cmdLinux">curl -fsSL https://raw.githubusercontent.com/ishatxt/wire/main/install.sh | bash</code>
+                <button type="button" class="copy-btn" data-copy-target="cmdLinux">Copy</button>
+              </div>
             </div>
 
-            <div class="hero-cta-row">
-              <a href="#download" class="btn btn-orange magnetic" data-magnetic>
-                <span class="btn-label">INSTALL WIRE</span>
-              </a>
-              <a href="#download" class="btn btn-hairline magnetic" data-magnetic data-jump-tab="source">
-                <span class="btn-label">BUILD FROM SOURCE</span>
-              </a>
-              <button type="button" class="copy-cmd-pill" data-copy="curl -fsSL https://raw.githubusercontent.com/ishatxt/wire/main/install.sh | sh" aria-label="Copy install command">
-                <span class="prompt">$</span>
-                <code class="cmd-text">curl -fsSL .../install.sh | sh</code>
-                <span class="copy-badge">COPY</span>
+            <div class="glass-card cmd-card reveal">
+              <div class="cmd-label">
+                <span>Windows · PowerShell Installer</span>
+                <span>install.ps1</span>
+              </div>
+              <div class="cmd-line">
+                <code id="cmdWin">irm https://raw.githubusercontent.com/ishatxt/wire/main/install.ps1 | iex</code>
+                <button type="button" class="copy-btn" data-copy-target="cmdWin">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="checksum-note">
+            <span>Every release archive is verified automatically on build.</span>
+            <a href="https://github.com/ishatxt/wire/releases/latest/download/checksums.txt">
+              View SHA-256 checksums.txt →
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. FAQ ACCORDION -->
+      <section class="section" id="faq">
+        <div class="container">
+          <div class="section-eyebrow">FAQ</div>
+          <h2 class="section-title">Common questions.</h2>
+
+          <div class="faq-list">
+            <div class="faq-item">
+              <button type="button" class="faq-q">
+                <span>Does wire send my source code to any cloud server?</span>
+                <span class="faq-icon">+</span>
               </button>
-            </div>
-          </div>
-
-          <aside class="hero-schematic" aria-label="Hardware telemetry profile">
-            <div class="hs-head">
-              <span>DAEMON PROFILE</span>
-              <span class="hs-id">UNIT 01</span>
-            </div>
-            <div class="hs-rows">
-              <div class="hs-row"><span>IDLE RSS</span><strong>4.2 MB</strong></div>
-              <div class="hs-row"><span>WARM PIPE</span><strong>3.1 ms</strong></div>
-              <div class="hs-row"><span>BINARY</span><strong>4.8 MB</strong></div>
-              <div class="hs-row"><span>CRYPTO</span><strong>AES-256-GCM</strong></div>
-              <div class="hs-row"><span>HASH</span><strong>ARGON2ID</strong></div>
-              <div class="hs-row"><span>ADMIN UI</span><strong>127.0.0.1:5555</strong></div>
-            </div>
-            <div class="hs-foot">
-              <span class="pulse-dot" aria-hidden="true"></span>
-              <span>STATELESS · LTO · MIMALLOC</span>
-            </div>
-          </aside>
-        </div>
-
-        <!-- Live Spec Ticker Strip -->
-        <div class="spec-ticker" role="region" aria-label="Key hardware specifications">
-          <div class="ticker-cell">
-            <span class="tick-idx">01</span>
-            <span class="tick-val">SINGLE RUST BINARY</span>
-          </div>
-          <div class="ticker-cell">
-            <span class="tick-idx">02</span>
-            <span class="tick-val">4.2 MB IDLE RAM</span>
-          </div>
-          <div class="ticker-cell">
-            <span class="tick-idx">03</span>
-            <span class="tick-val">&lt;5MS WARM SHELL</span>
-          </div>
-          <div class="ticker-cell">
-            <span class="tick-idx">04</span>
-            <span class="tick-val">ZERO BLOAT</span>
-          </div>
-        </div>
-
-        <!-- Live Interactive Signal Conduit -->
-        <div class="conduit-panel" id="conduitPanel">
-          <div class="conduit-header">
-            <div class="conduit-title-group">
-              <span class="pulse-dot" aria-hidden="true"></span>
-              <span class="conduit-title">LIVE SIGNAL CONDUIT</span>
-              <span class="conduit-sub">SELECT RPC PACKET TO TRACE END-TO-END DISPATCH</span>
-            </div>
-            <div class="conduit-presets" role="group" aria-label="MCP tool presets">
-              <button type="button" class="preset-btn active" data-preset="run_shell">run_shell</button>
-              <button type="button" class="preset-btn" data-preset="search_files">search_files</button>
-              <button type="button" class="preset-btn" data-preset="edit_file">edit_file</button>
-            </div>
-          </div>
-
-          <div class="conduit-track-wrap">
-            <div class="conduit-wire" aria-hidden="true">
-              <div class="cw-rail"></div>
-              <div class="cw-fill" id="conduitFill"></div>
-              <span class="cw-tick" style="left: 0%"></span>
-              <span class="cw-tick" style="left: 33.33%"></span>
-              <span class="cw-tick" style="left: 66.66%"></span>
-              <span class="cw-tick" style="left: 100%"></span>
-              <div class="cw-packet" id="conduitPacket"></div>
-            </div>
-
-            <div class="conduit-nodes">
-              <div class="c-node is-hit" data-node="0">
-                <span class="c-node-id">N0</span>
-                <span class="c-node-name">AI CLIENT</span>
-                <span class="c-node-meta">JSON-RPC 2.0</span>
-              </div>
-              <div class="c-node is-hit" data-node="1">
-                <span class="c-node-id">N1</span>
-                <span class="c-node-name">ENCRYPTED TUNNEL</span>
-                <span class="c-node-meta">BEARER · ARGON2ID</span>
-              </div>
-              <div class="c-node is-hit" data-node="2">
-                <span class="c-node-id">N2</span>
-                <span class="c-node-name">REPO JAIL</span>
-                <span class="c-node-meta">CANONICAL LOCK</span>
-              </div>
-              <div class="c-node is-hit" data-node="3">
-                <span class="c-node-id">N3</span>
-                <span class="c-node-name" id="conduitTargetName">WARM SHELL</span>
-                <span class="c-node-meta is-em" id="conduitLatency">3.1ms</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="conduit-output">
-            <div class="conduit-out-col">
-              <div class="out-label">REQUEST &rarr; POST /mcp/d/wire</div>
-              <pre class="out-code" id="conduitReq"></pre>
-            </div>
-            <div class="conduit-out-col">
-              <div class="out-label">RESPONSE <span class="out-lat" id="conduitRespLat">3.1ms</span></div>
-              <pre class="out-code" id="conduitRes"></pre>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ══ 2. PINNED SCROLL-STORY: HOW WIRE WORKS ════════════════ -->
-    <section class="story-section" id="architecture">
-      <div class="section-strip">
-        <span class="strip-idx">SECTION 01</span>
-        <span class="strip-name">ARCHITECTURE &amp; EXECUTION MODEL</span>
-        <span class="strip-meta">SCROLL TO STEP THROUGH 04 STAGES</span>
-      </div>
-
-      <div class="story-pin-wrap" id="storyPinWrap">
-        <div class="story-grid">
-          <!-- Left Column: Chapter Counter + Rail + Engineering Copy -->
-          <div class="story-left">
-            <div class="chapter-hud">
-              <div class="chapter-counter" id="chapterCounter">01 <span class="ch-slash">/</span> 04</div>
-              <div class="chapter-rail" aria-hidden="true">
-                <div class="chapter-rail-fill" id="chapterRailFill"></div>
-              </div>
-            </div>
-
-            <div class="chapters-stack">
-              <article class="chapter-copy is-active" data-chapter="0">
-                <div class="ch-kicker">01 // STATELESS MCP CORE</div>
-                <h2 class="ch-title">Zero fragile session handshakes.</h2>
-                <p class="ch-desc">
-                  Every JSON-RPC request stands on its own. Wi-Fi drops, laptop sleep/wake cycles, and tunnel reconnects never invalidate your AI session or kill long conversations.
+              <div class="faq-a">
+                <p>
+                  No. wire runs entirely on your local machine over loopback by default. Remote
+                  tunnels (Cloudflare or ngrok) are opt-in and always gated behind scoped API keys.
                 </p>
-                <div class="ch-specs">
-                  <span>axum 0.8 + tokio</span>
-                  <span>POST /mcp &amp; /mcp/d/{slug}</span>
-                  <span>mimalloc allocator</span>
-                </div>
-              </article>
-
-              <article class="chapter-copy" data-chapter="1">
-                <div class="ch-kicker">02 // HARD REPO JAILS &amp; STRICT REDACT</div>
-                <h2 class="ch-title">Canonical locks keep secrets sealed.</h2>
-                <p class="ch-desc">
-                  Every path is resolved via filesystem canonicalization before I/O. Traversal sequences like <code>../</code> and symlink escapes fail closed, while <code>.env*</code>, private keys, and tokens are blocked automatically.
-                </p>
-                <div class="ch-specs">
-                  <span>symlink-safe canonicalize</span>
-                  <span>zero secret leakage</span>
-                  <span>read-only mode flag</span>
-                </div>
-              </article>
-
-              <article class="chapter-copy" data-chapter="2">
-                <div class="ch-kicker">03 // SUB-5MS WARM SHELL &amp; ASYNC TASKS</div>
-                <h2 class="ch-title">No process-spawn tax on every command.</h2>
-                <p class="ch-desc">
-                  A persistent background shell per jail stays alive over stdin/stdout pipes framed by unique sentinel markers. Long builds detach into async tasks with 500-line rolling SSE logs.
-                </p>
-                <div class="ch-specs">
-                  <span>3.1ms repeat latency</span>
-                  <span>16 KiB output guard</span>
-                  <span>SSE log streaming</span>
-                </div>
-              </article>
-
-              <article class="chapter-copy" data-chapter="3">
-                <div class="ch-kicker">04 // TIME-TRAVEL UNDO &amp; APPROVE GUARD</div>
-                <h2 class="ch-title">Every edit is reversible. Every risk is gated.</h2>
-                <p class="ch-desc">
-                  Before mutating any file, <code>wire</code> writes an atomic snapshot to <code>~/.wire/history/</code>. Guarded mode holds risky calls behind an Approve/Deny gate with a 60s timeout and global Panic Kill-Switch.
-                </p>
-                <div class="ch-specs">
-                  <span>atomic temp+rename</span>
-                  <span>60s auto-deny gate</span>
-                  <span>503 panic lock</span>
-                </div>
-              </article>
+              </div>
             </div>
-
-            <div class="chapter-dots" role="tablist" aria-label="Architecture chapters">
-              <button type="button" class="ch-dot is-active" data-ch-jump="0" aria-label="Chapter 01">01</button>
-              <button type="button" class="ch-dot" data-ch-jump="1" aria-label="Chapter 02">02</button>
-              <button type="button" class="ch-dot" data-ch-jump="2" aria-label="Chapter 03">03</button>
-              <button type="button" class="ch-dot" data-ch-jump="3" aria-label="Chapter 04">04</button>
+            <div class="faq-item">
+              <button type="button" class="faq-q">
+                <span>How does Guarded Mode protect my files?</span>
+                <span class="faq-icon">+</span>
+              </button>
+              <div class="faq-a">
+                <p>
+                  In Guarded Mode every file write, delete, or shell command pauses until you click
+                  Approve in either the native desktop app or the <span class="mono">:5555</span> dashboard. Every edit is
+                  snapshotted for instant Undo.
+                </p>
+              </div>
             </div>
-          </div>
-
-          <!-- Right Column: Sticky Interactive Stage -->
-          <div class="story-right">
-            <div class="stage-frame">
-              <span class="crosshair ch-tl" aria-hidden="true">+</span>
-              <span class="crosshair ch-tr" aria-hidden="true">+</span>
-              <span class="crosshair ch-bl" aria-hidden="true">+</span>
-              <span class="crosshair ch-br" aria-hidden="true">+</span>
-
-              <!-- Stage 0: Stateless MCP Core -->
-              <div class="stage-panel is-active" data-stage="0">
-                <div class="stage-bar">
-                  <span class="stage-label">WIRE-DAEMON // STATELESS ROUTER</span>
-                  <span class="stage-status"><span class="pulse-dot"></span> 200 OK</span>
-                </div>
-                <div class="stage-body">
-                  <div class="mono-diagram">
-                    <div class="md-row">
-                      <span class="md-tag">REQ #0412</span>
-                      <span class="md-arrow">&rarr;</span>
-                      <span class="md-box">POST /mcp/d/api-core</span>
-                      <span class="md-meta">no session id</span>
-                    </div>
-                    <div class="md-row md-drop">
-                      <span class="md-tag is-warn">NETWORK</span>
-                      <span class="md-arrow">&times;</span>
-                      <span class="md-box is-warn">Wi-Fi Drop / Sleep 18m</span>
-                      <span class="md-meta">auto-reconnect</span>
-                    </div>
-                    <div class="md-row">
-                      <span class="md-tag is-ok">REQ #0413</span>
-                      <span class="md-arrow">&rarr;</span>
-                      <span class="md-box is-ok">POST /mcp/d/api-core</span>
-                      <span class="md-meta">resumed in 1.9ms</span>
-                    </div>
-                  </div>
-                  <pre class="stage-code"><span class="c-dim">// crates/wire-daemon/src/server.rs</span>
-<span class="c-key">async fn</span> mcp_scoped(
-  State(state): State&lt;Arc&lt;AppState&gt;&gt;,
-  Path(slug): Path&lt;String&gt;,
-  Json(rpc): Json&lt;JsonRpcRequest&gt;,
-) -&gt; Response {
-  <span class="c-dim">// Stateless dispatch — zero session table</span>
-  let route = state.resolve_route(&amp;slug).await?;
-  dispatch_tool(&amp;state, &amp;route, rpc).await
-}</pre>
-                </div>
+            <div class="faq-item">
+              <button type="button" class="faq-q">
+                <span>Can I use wire with Gemini CLI, Claude Desktop, and Cursor at once?</span>
+                <span class="faq-icon">+</span>
+              </button>
+              <div class="faq-a">
+                <p>
+                  Yes. Create a separate scoped API key for each client inside the encrypted vault
+                  and revoke any key instantly without affecting other connected tools.
+                </p>
               </div>
-
-              <!-- Stage 1: Hard Repo Jails + Interactive Attack Sim -->
-              <div class="stage-panel" data-stage="1">
-                <div class="stage-bar">
-                  <span class="stage-label">WIRE-CORE // JAIL &amp; SECRET GUARD</span>
-                  <span class="stage-status is-armed" id="jailStatusBadge">ARMED</span>
-                </div>
-                <div class="stage-body">
-                  <div class="interactive-bar">
-                    <span class="ib-hint">Target root: <code>/srv/projects/api-core</code></span>
-                    <button type="button" class="btn btn-orange btn-xs" id="simAttackBtn">
-                      <span class="btn-label">SIMULATE ../.env ATTACK</span>
-                    </button>
-                  </div>
-                  <div class="attack-console" id="attackConsole">
-                    <div class="ac-line"><span class="c-dim">$</span> mcp.call("read_file", { path: "src/main.rs" })</div>
-                    <div class="ac-line ac-ok">[ALLOW] canonical: /srv/projects/api-core/src/main.rs</div>
-                    <div class="ac-line"><span class="c-dim">$</span> <span id="attackPrompt">awaiting probe...</span></div>
-                    <div class="ac-line" id="attackVerdict"></div>
-                  </div>
-                  <div class="blocked-list">
-                    <span class="blk-item">.env*</span>
-                    <span class="blk-item">*.pem</span>
-                    <span class="blk-item">*.key</span>
-                    <span class="blk-item">id_rsa</span>
-                    <span class="blk-item">.ssh/</span>
-                    <span class="blk-item">*_SECRET</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Stage 2: Warm Shell & Async Tasks -->
-              <div class="stage-panel" data-stage="2">
-                <div class="stage-bar">
-                  <span class="stage-label">WIRE-TOOLS // WARM SHELL POOL</span>
-                  <span class="stage-status"><span class="pulse-dot"></span> PID 18422 WARM</span>
-                </div>
-                <div class="stage-body">
-                  <div class="pipe-metrics">
-                    <div class="pm-cell">
-                      <span class="pm-label">COLD SPAWN</span>
-                      <span class="pm-val is-dim">240 ms</span>
-                    </div>
-                    <div class="pm-cell">
-                      <span class="pm-label">WIRE WARM PIPE</span>
-                      <span class="pm-val is-accent">3.1 ms</span>
-                    </div>
-                    <div class="pm-cell">
-                      <span class="pm-label">ENV SCRUB</span>
-                      <span class="pm-val">STRICT</span>
-                    </div>
-                  </div>
-                  <pre class="stage-code"><span class="c-dim">// Persistent stdin/stdout sentinel framing</span>
-$ git status --short
-M  crates/wire-tools/src/shell.rs
-<span class="c-dim">__WIRE_EXIT_8f3a1c_0__</span>   <span class="c-ok">[3.1ms · exit 0]</span>
-
-<span class="c-dim">// Long job detached automatically</span>
-&rarr; run_task("cargo build --release")
-  task_id: <span class="c-accent">tsk_91ab4</span>  status: <span class="c-ok">running</span>
-  stream:  SSE /api/events · rolling 500 lines</pre>
-                </div>
-              </div>
-
-              <!-- Stage 3: Time-Travel Undo + Rollback Diff Toggle -->
-              <div class="stage-panel" data-stage="3">
-                <div class="stage-bar">
-                  <span class="stage-label">WIRE-CORE // TIME-TRAVEL UNDO</span>
-                  <span class="stage-status" id="undoStateBadge">SNAPSHOT READY</span>
-                </div>
-                <div class="stage-body">
-                  <div class="interactive-bar">
-                    <span class="ib-hint">Snapshot: <code>snap_019a</code> · <code>config.rs</code></span>
-                    <button type="button" class="btn btn-hairline btn-xs" id="rollbackToggleBtn">
-                      <span class="btn-label">ROLLBACK DIFF</span>
-                    </button>
-                  </div>
-                  <div class="diff-viewer" id="storyDiffViewer">
-                    <div class="diff-row is-ctx"><span class="ln">41</span><span class="dc">  let timeout = Duration::from_secs(30);</span></div>
-                    <div class="diff-row is-del" id="diffLineOld"><span class="ln">42</span><span class="dc">- pub const MAX_BODY: usize = 4 * 1024 * 1024;</span></div>
-                    <div class="diff-row is-add" id="diffLineNew"><span class="ln">42</span><span class="dc">+ pub const MAX_BODY: usize = 16 * 1024 * 1024;</span></div>
-                    <div class="diff-row is-ctx"><span class="ln">43</span><span class="dc">  let guard = GuardMode::Guarded;</span></div>
-                  </div>
-                  <div class="undo-footer" id="undoFooter">
-                    <span>Status: <strong>Modified by edit_file</strong></span>
-                    <span class="c-dim">Atomic restore ready</span>
-                  </div>
-                </div>
+            </div>
+            <div class="faq-item">
+              <button type="button" class="faq-q">
+                <span>Is there a macOS build?</span>
+                <span class="faq-icon">+</span>
+              </button>
+              <div class="faq-a">
+                <p>
+                  Official release binaries currently target Linux (<span class="mono">x86_64</span> AppImage and
+                  <span class="mono">.tar.gz</span>) and Windows (<span class="mono">x86_64</span> <span class="mono">.zip</span>). You can still inspect or compile the
+                  open-source Rust workspace directly from GitHub.
+                </p>
               </div>
             </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </main>
 
-    <!-- ══ 3. PERFORMANCE SCALE & TECHNICAL BRIEF ════════════════ -->
-    <section class="bench-section" id="benchmarks">
-      <div class="section-strip">
-        <span class="strip-idx">SECTION 02</span>
-        <span class="strip-name">PERFORMANCE SCALE &amp; BENCHMARKS</span>
-        <span class="strip-meta">MEASURED RELEASE BUILD · --LTO=THIN · STRIPPED</span>
-      </div>
-
-      <div class="bench-inner">
-        <div class="bench-head">
+    <!-- 8. FOOTER & MONUMENTAL WORDMARK -->
+    <footer class="footer">
+      <div class="container">
+        <div class="footer-top">
           <div>
-            <h2 class="section-h2">ENGINEERED FOR ZERO OVERHEAD.</h2>
-            <p class="section-lead">
-              Lower is better across every metric. Built in pure Rust with <code>mimalloc</code>, LTO, and zero garbage collection pauses.
+            <a href="#top" class="nav-brand">
+              <img src="./favicon.svg" alt="wire mark" width="26" height="26" />
+              <span>wire</span>
+            </a>
+            <p style="margin: 10px 0 0; color: var(--text-muted); font-size: 13.5px; max-width: 320px">
+              Pure Rust MCP engine and native desktop Control Center for fast, jailed AI workflows.
             </p>
           </div>
-          <div class="bench-badges">
-            <div class="mult-badge">
-              <span class="mb-num">39x</span>
-              <span class="mb-lbl">LESS RAM</span>
-            </div>
-            <div class="mult-badge">
-              <span class="mb-num">77x</span>
-              <span class="mb-lbl">FASTER SHELL</span>
-            </div>
+          <div class="footer-links">
+            <a href="https://github.com/ishatxt/wire" target="_blank" rel="noopener">Repository</a>
+            <a href="https://github.com/ishatxt/wire/releases" target="_blank" rel="noopener">Releases</a>
+            <a href="https://github.com/ishatxt/wire/issues" target="_blank" rel="noopener">Issues</a>
+            <a href="https://ishatxt.github.io/wire" target="_blank" rel="noopener">Website</a>
           </div>
         </div>
 
-        <div class="bench-grid">
-          <!-- 1. Idle Memory -->
-          <article class="bench-card" data-bench>
-            <div class="bc-top">
-              <span class="bc-idx">M01 // IDLE MEMORY FOOTPRINT</span>
-              <span class="bc-mult">39x LESS RAM</span>
-            </div>
-            <div class="bc-rows">
-              <div class="b-row is-wire">
-                <div class="b-meta"><span>wire (Rust)</span><strong class="b-num" data-count="4.2" data-suffix=" MB" data-decimals="1">0.0 MB</strong></div>
-                <div class="b-track"><div class="b-fill" data-width="2.6"></div></div>
-              </div>
-              <div class="b-row">
-                <div class="b-meta"><span>Python MCP</span><strong class="b-num" data-count="120" data-suffix=" MB" data-decimals="0">0 MB</strong></div>
-                <div class="b-track"><div class="b-fill is-muted" data-width="72.7"></div></div>
-              </div>
-              <div class="b-row">
-                <div class="b-meta"><span>Node.js MCP</span><strong class="b-num" data-count="165" data-suffix=" MB" data-decimals="0">0 MB</strong></div>
-                <div class="b-track"><div class="b-fill is-muted" data-width="100"></div></div>
-              </div>
-            </div>
-          </article>
+        <div class="wordmark" aria-hidden="true">wire<span>.</span></div>
 
-          <!-- 2. Repeat Shell Latency -->
-          <article class="bench-card" data-bench>
-            <div class="bc-top">
-              <span class="bc-idx">M02 // REPEAT SHELL LATENCY</span>
-              <span class="bc-mult">77x FASTER</span>
-            </div>
-            <div class="bc-rows">
-              <div class="b-row is-wire">
-                <div class="b-meta"><span>wire warm pipe</span><strong class="b-num" data-count="3.1" data-suffix=" ms" data-decimals="1">0.0 ms</strong></div>
-                <div class="b-track"><div class="b-fill" data-width="1.3"></div></div>
-              </div>
-              <div class="b-row">
-                <div class="b-meta"><span>Cold spawn (sh -c)</span><strong class="b-num" data-count="240" data-suffix=" ms" data-decimals="0">0 ms</strong></div>
-                <div class="b-track"><div class="b-fill is-muted" data-width="100"></div></div>
-              </div>
-            </div>
-            <div class="bc-note">Persistent stdin/stdout sentinel framing eliminates per-call process fork overhead.</div>
-          </article>
-
-          <!-- 3. Single Binary Size -->
-          <article class="bench-card" data-bench>
-            <div class="bc-top">
-              <span class="bc-idx">M03 // DISTRIBUTION FOOTPRINT</span>
-              <span class="bc-mult">19x SMALLER</span>
-            </div>
-            <div class="bc-rows">
-              <div class="b-row is-wire">
-                <div class="b-meta"><span>wire single binary</span><strong class="b-num" data-count="4.8" data-suffix=" MB" data-decimals="1">0.0 MB</strong></div>
-                <div class="b-track"><div class="b-fill" data-width="5.1"></div></div>
-              </div>
-              <div class="b-row">
-                <div class="b-meta"><span>Node bundle + deps</span><strong class="b-num" data-count="95" data-suffix="+ MB" data-decimals="0">0+ MB</strong></div>
-                <div class="b-track"><div class="b-fill is-muted" data-width="100"></div></div>
-              </div>
-            </div>
-            <div class="bc-note">Includes full embedded Mission Control web dashboard via <code>include_str!</code>.</div>
-          </article>
-
-          <!-- 4. Cold Startup Time -->
-          <article class="bench-card" data-bench>
-            <div class="bc-top">
-              <span class="bc-idx">M04 // COLD STARTUP TIME</span>
-              <span class="bc-mult">85x FASTER</span>
-            </div>
-            <div class="bc-rows">
-              <div class="b-row is-wire">
-                <div class="b-meta"><span>wire (Rust)</span><strong class="b-num" data-count="8" data-suffix=" ms" data-decimals="0">0 ms</strong></div>
-                <div class="b-track"><div class="b-fill" data-width="1.2"></div></div>
-              </div>
-              <div class="b-row">
-                <div class="b-meta"><span>Python MCP</span><strong class="b-num" data-count="420" data-suffix=" ms" data-decimals="0">0 ms</strong></div>
-                <div class="b-track"><div class="b-fill is-muted" data-width="61.8"></div></div>
-              </div>
-              <div class="b-row">
-                <div class="b-meta"><span>Node.js MCP</span><strong class="b-num" data-count="680" data-suffix=" ms" data-decimals="0">0 ms</strong></div>
-                <div class="b-track"><div class="b-fill is-muted" data-width="100"></div></div>
-              </div>
-            </div>
-          </article>
+        <div class="footer-bottom">
+          <span>MIT License · Open Source</span>
+          <span>github.com/ishatxt/wire</span>
         </div>
       </div>
-    </section>
+    </footer>
 
-    <!-- ══ 3B. ARCHITECTURAL BRIEF & SECURITY SPEC TABLE ═════════ -->
-    <section class="specs-section" id="specs">
-      <div class="section-strip">
-        <span class="strip-idx">SECTION 03</span>
-        <span class="strip-name">SECURITY &amp; WORKSPACE SPECIFICATION</span>
-        <span class="strip-meta">ZERO C/SQLITE DEPS · PURE RUST</span>
-      </div>
-
-      <div class="specs-inner">
-        <div class="specs-col">
-          <div class="specs-col-head">RUST WORKSPACE CRATES</div>
-          <dl class="spec-table">
-            <div class="st-row">
-              <dt>wire-core</dt>
-              <dd>Config loader, canonical path jails, secret blocker/redactor, UndoStore, Approve/Deny guard, EventBus (200-entry ring).</dd>
-            </div>
-            <div class="st-row">
-              <dt>wire-auth</dt>
-              <dd>Encrypted vault (<code>~/.wire/vault.enc</code>), <code>wire_&lt;32 base62&gt;</code> API keys, scope isolation (<code>*</code> vs <code>d/{slug}</code>), TTLs, Panic Lock.</dd>
-            </div>
-            <div class="st-row">
-              <dt>wire-index</dt>
-              <dd>Sub-1ms trigram index, live filesystem watcher, int8 hybrid search embeddings, and AST symbol map/edit.</dd>
-            </div>
-            <div class="st-row">
-              <dt>wire-sandbox</dt>
-              <dd>OS-native isolation: Linux Landlock LSM + rlimits, Windows Job Objects, and macOS process-group CPU caps.</dd>
-            </div>
-            <div class="st-row">
-              <dt>wire-mesh</dt>
-              <dd>Multi-device QUIC/0-RTT &amp; HTTPS mesh fleet with single-use join tokens and <code>@node</code> forwarding.</dd>
-            </div>
-            <div class="st-row">
-              <dt>wire-wasm</dt>
-              <dd>Zero-trust <code>wasmi</code> plugin runtime with fuel metering, memory caps, and live MCP tool hot-reload.</dd>
-            </div>
-            <div class="st-row">
-              <dt>wire-trace</dt>
-              <dd>Microsecond <code>.wiretrace</code> JSONL session recorder and macro replay engine powering the SVG flamegraph.</dd>
-            </div>
-            <div class="st-row">
-              <dt>wire-tools</dt>
-              <dd>22 structured MCP tools: filesystem, delta reads, hybrid/AST code tools, warm shell, tasks, git, stats, clipboard.</dd>
-            </div>
-            <div class="st-row">
-              <dt>wire-tunnel</dt>
-              <dd>Auto-reconnecting supervisor for <code>local</code>, <code>cloudflare-quick</code>, <code>cloudflare-named</code>, and <code>ngrok</code> with sleep/wake recovery.</dd>
-            </div>
-            <div class="st-row">
-              <dt>wire-daemon</dt>
-              <dd><code>wire</code> binary: MCP on <code>:55555</code>, QUIC mesh on <code>:55556</code>, loopback Mission Control on <code>127.0.0.1:5555</code>.</dd>
-            </div>
-          </dl>
-        </div>
-
-        <div class="specs-col">
-          <div class="specs-col-head">RUNTIME &amp; CRYPTO STACK</div>
-          <dl class="spec-table">
-            <div class="st-row">
-              <dt>Encryption</dt>
-              <dd><code>AES-256-GCM</code> vault encryption with locally generated 256-bit master key (<code>0600</code> Unix permissions).</dd>
-            </div>
-            <div class="st-row">
-              <dt>Key Hashing</dt>
-              <dd><code>Argon2id</code> salted hashes only. Plaintext keys displayed exactly once at creation.</dd>
-            </div>
-            <div class="st-row">
-              <dt>Allocator</dt>
-              <dd><code>mimalloc</code> global allocator with <code>lto = true</code>, <code>codegen-units = 1</code>, <code>strip = true</code>, <code>panic = "abort"</code>.</dd>
-            </div>
-            <div class="st-row">
-              <dt>Dashboard UI</dt>
-              <dd>Zero-dependency single HTML file embedded offline via <code>include_str!</code> at <code>http://127.0.0.1:5555</code>.</dd>
-            </div>
-            <div class="st-row">
-              <dt>CSRF / Scope</dt>
-              <dd>Loopback-only admin bind with strict <code>Origin</code> checks on all mutating routes; instant key revocation cache purge.</dd>
-            </div>
-          </dl>
-        </div>
-      </div>
-    </section>
-
-    <!-- ══ 4. DOWNLOADS, APPIMAGE, RELEASES & BUILD HUB ══════════ -->
-    <section class="download-section" id="download">
-      <div class="section-strip">
-        <span class="strip-idx">SECTION 04</span>
-        <span class="strip-name">DISTRIBUTION &amp; BUILD HUB</span>
-        <span class="strip-meta">VERIFIED SHA-256 RELEASE ARCHIVES</span>
-      </div>
-
-      <div class="dl-inner">
-        <div class="dl-head">
-          <h2 class="section-h2">INSTALL IN ONE LINE.</h2>
-          <p class="section-lead">Prebuilt static binaries for Linux and Windows — or compile directly from Cargo in under a minute.</p>
-        </div>
-
-        <div class="dl-tabs" role="tablist" aria-label="Operating system downloads">
-          <button type="button" class="dl-tab is-active" role="tab" aria-selected="true" data-tab="linux">
-            <span class="tab-idx">01</span> LINUX <span class="tab-sub">AppImage / tar.gz</span>
-          </button>
-          <button type="button" class="dl-tab" role="tab" aria-selected="false" data-tab="windows">
-            <span class="tab-idx">02</span> WINDOWS <span class="tab-sub">.exe / PowerShell</span>
-          </button>
-          <button type="button" class="dl-tab" role="tab" aria-selected="false" data-tab="source">
-            <span class="tab-idx">03</span> BUILD FROM SOURCE <span class="tab-sub">Rust / Cargo</span>
-          </button>
-        </div>
-
-        <div class="dl-panels">
-          <!-- Tab 1: Linux -->
-          <div class="dl-panel is-active" data-panel="linux" role="tabpanel">
-            <div class="one-liner">
-              <div class="ol-label">ONE-LINE INSTALLER (LINUX X86_64)</div>
-              <div class="ol-cmd">
-                <code>curl -fsSL https://raw.githubusercontent.com/ishatxt/wire/main/install.sh | sh</code>
-                <button type="button" class="copy-btn" data-copy="curl -fsSL https://raw.githubusercontent.com/ishatxt/wire/main/install.sh | sh">COPY</button>
-              </div>
-            </div>
-
-            <div class="artifact-grid">
-              <article class="artifact-card">
-                <div class="art-top">
-                  <span class="art-tag">PORTABLE</span>
-                  <span class="art-arch">x86_64</span>
-                </div>
-                <h3 class="art-name">wire-x86_64.AppImage</h3>
-                <p class="art-desc">Zero-install portable binary for any modern Linux desktop distro.</p>
-                <div class="art-cmd">
-                  <code>chmod +x wire-x86_64.AppImage &amp;&amp; ./wire-x86_64.AppImage</code>
-                  <button type="button" class="copy-btn" data-copy="chmod +x wire-x86_64.AppImage && ./wire-x86_64.AppImage">COPY</button>
-                </div>
-                <a href="https://github.com/ishatxt/wire/releases/latest/download/wire-x86_64.AppImage" class="art-link">Download AppImage &#8599;</a>
-              </article>
-
-              <article class="artifact-card">
-                <div class="art-top">
-                  <span class="art-tag">STANDARD</span>
-                  <span class="art-arch">amd64</span>
-                </div>
-                <h3 class="art-name">wire-linux-amd64.tar.gz</h3>
-                <p class="art-desc">Optimized release archive built on <code>ubuntu-latest</code> with full LTO.</p>
-                <div class="art-cmd">
-                  <code>tar -xzf wire-linux-amd64.tar.gz &amp;&amp; ./wire --version</code>
-                  <button type="button" class="copy-btn" data-copy="tar -xzf wire-linux-amd64.tar.gz && ./wire --version">COPY</button>
-                </div>
-                <a href="https://github.com/ishatxt/wire/releases/latest/download/wire-linux-amd64.tar.gz" class="art-link">Download tar.gz &#8599;</a>
-              </article>
-
-              <article class="artifact-card">
-                <div class="art-top">
-                  <span class="art-tag">INTEGRITY</span>
-                  <span class="art-arch">SHA-256</span>
-                </div>
-                <h3 class="art-name">checksums.txt</h3>
-                <p class="art-desc">Verify every published Linux, AppImage, and Windows release artifact.</p>
-                <div class="art-cmd">
-                  <code>sha256sum -c checksums.txt</code>
-                  <button type="button" class="copy-btn" data-copy="sha256sum -c checksums.txt">COPY</button>
-                </div>
-                <a href="https://github.com/ishatxt/wire/releases/latest/download/checksums.txt" class="art-link">Download checksums.txt &#8599;</a>
-              </article>
-            </div>
-          </div>
-
-          <!-- Tab 2: Windows -->
-          <div class="dl-panel" data-panel="windows" role="tabpanel">
-            <div class="one-liner">
-              <div class="ol-label">ONE-LINE POWERSHELL INSTALLER</div>
-              <div class="ol-cmd">
-                <code>irm https://raw.githubusercontent.com/ishatxt/wire/main/install.ps1 | iex</code>
-                <button type="button" class="copy-btn" data-copy="irm https://raw.githubusercontent.com/ishatxt/wire/main/install.ps1 | iex">COPY</button>
-              </div>
-            </div>
-
-            <div class="artifact-grid artifact-grid-2">
-              <article class="artifact-card">
-                <div class="art-top">
-                  <span class="art-tag">PORTABLE</span>
-                  <span class="art-arch">amd64</span>
-                </div>
-                <h3 class="art-name">wire-windows-amd64.zip</h3>
-                <p class="art-desc">Contains standalone <code>wire.exe</code> with native PowerShell warm shell support.</p>
-                <div class="art-cmd">
-                  <code>Expand-Archive wire-windows-amd64.zip; .\wire.exe start</code>
-                  <button type="button" class="copy-btn" data-copy="Expand-Archive wire-windows-amd64.zip; .\wire.exe start">COPY</button>
-                </div>
-                <a href="https://github.com/ishatxt/wire/releases/latest/download/wire-windows-amd64.zip" class="art-link">Download ZIP &#8599;</a>
-              </article>
-
-              <article class="artifact-card">
-                <div class="art-top">
-                  <span class="art-tag">SETUP WIZARD</span>
-                  <span class="art-arch">x64</span>
-                </div>
-                <h3 class="art-name">wire-setup-x64.exe</h3>
-                <p class="art-desc">Installs to <code>%LOCALAPPDATA%\wire\bin</code>, registers User PATH, and runs quickstart.</p>
-                <div class="art-cmd">
-                  <code>wire init; wire start</code>
-                  <button type="button" class="copy-btn" data-copy="wire init; wire start">COPY</button>
-                </div>
-                <a href="https://github.com/ishatxt/wire/releases/latest" class="art-link">Open Latest Release &#8599;</a>
-              </article>
-            </div>
-          </div>
-
-          <!-- Tab 3: Build From Source -->
-          <div class="dl-panel" data-panel="source" role="tabpanel">
-            <div class="source-steps">
-              <div class="src-step">
-                <span class="src-num">01</span>
-                <div class="src-body">
-                  <div class="src-lbl">CLONE REPOSITORY</div>
-                  <div class="ol-cmd">
-                    <code>git clone https://github.com/ishatxt/wire.git &amp;&amp; cd wire</code>
-                    <button type="button" class="copy-btn" data-copy="git clone https://github.com/ishatxt/wire.git && cd wire">COPY</button>
-                  </div>
-                </div>
-              </div>
-              <div class="src-step">
-                <span class="src-num">02</span>
-                <div class="src-body">
-                  <div class="src-lbl">COMPILE OPTIMIZED RELEASE BINARY (LTO + STRIPPED)</div>
-                  <div class="ol-cmd">
-                    <code>cargo build --release --bin wire</code>
-                    <button type="button" class="copy-btn" data-copy="cargo build --release --bin wire">COPY</button>
-                  </div>
-                </div>
-              </div>
-              <div class="src-step">
-                <span class="src-num">03</span>
-                <div class="src-body">
-                  <div class="src-lbl">INITIALIZE CONFIG &amp; START DAEMON + MISSION CONTROL</div>
-                  <div class="ol-cmd">
-                    <code>./target/release/wire init &amp;&amp; ./target/release/wire start</code>
-                    <button type="button" class="copy-btn" data-copy="./target/release/wire init && ./target/release/wire start">COPY</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Releases & SHA-256 Verification Strip -->
-        <div class="release-strip">
-          <div class="rs-left">
-            <span class="pulse-dot" aria-hidden="true"></span>
-            <span class="rs-title">GITHUB RELEASES</span>
-            <span class="rs-sub">Every tagged build ships with SHA-256 verification checksums.</span>
-          </div>
-          <div class="rs-actions">
-            <a href="https://github.com/ishatxt/wire/releases/latest" class="btn btn-hairline btn-sm" target="_blank" rel="noopener noreferrer">
-              <span class="btn-label">/releases/latest &#8599;</span>
-            </a>
-            <a href="https://github.com/ishatxt/wire/releases/latest/download/checksums.txt" class="btn btn-hairline btn-sm" target="_blank" rel="noopener noreferrer">
-              <span class="btn-label">checksums.txt (SHA-256) &#8599;</span>
-            </a>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- ══ 5. MINIMAL INDUSTRIAL FOOTER ══════════════════════════ -->
-  <footer class="footer">
-    <div class="footer-top">
-      <div class="ft-col">
-        <div class="ft-label">PROJECT</div>
-        <p class="ft-text">
-          <code>wire</code> is an independent pure-Rust rebuild inspired by
-          <a href="https://github.com/N1N4U/dcp" target="_blank" rel="noopener noreferrer">N1N4U/dcp</a>,
-          built with permission from the original author.
-        </p>
-      </div>
-      <div class="ft-col ft-links">
-        <div class="ft-label">INDEX</div>
-        <a href="https://github.com/ishatxt/wire" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
-        <a href="https://github.com/ishatxt/wire/releases" target="_blank" rel="noopener noreferrer">Releases &#8599;</a>
-        <a href="https://github.com/ishatxt/wire#readme" target="_blank" rel="noopener noreferrer">Docs &#8599;</a>
-      </div>
-      <div class="ft-col ft-right">
-        <div class="ft-label">LICENSE</div>
-        <p class="ft-text">MIT License &copy; <span id="yearNow">2026</span> ishan.</p>
-      </div>
-    </div>
-    <div class="watermark-wrap" aria-hidden="true">
-      <div class="watermark">WIRE</div>
-    </div>
-  </footer>
-
-  <!-- GSAP 3 + ScrollTrigger + Lenis via jsDelivr (graceful fallback if offline) -->
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js" defer></script>
-  <script src="./app.js" defer></script>
-</body>
+    <script type="module" src="./main.js"></script>
+  </body>
 </html>

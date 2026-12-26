@@ -26,12 +26,14 @@ pub enum GuiTab {
 #[serde(default)]
 pub struct GuiPreferences {
     pub auto_start_engine: bool,
+    pub show_welcome: bool,
 }
 
 impl Default for GuiPreferences {
     fn default() -> Self {
         Self {
             auto_start_engine: true,
+            show_welcome: true,
         }
     }
 }
