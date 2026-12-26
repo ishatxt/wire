@@ -2,13 +2,13 @@
 
 **wire** is an ultra-fast, lightweight, always-on Rust MCP (Model Context Protocol) device controller designed to let AI assistants safely read, search, edit, inspect git state, run commands, and manage workspaces with minimal RAM and sub-10ms latency.
 
-This repository implements **wire v1.0.0** — 100% pure Rust + a single-file offline dashboard embedded via `include_str!` with zero external CDNs, Node.js, or runtime build dependencies.
+This repository implements **wire v0.1.0** — 100% pure Rust + a single-file offline dashboard embedded via `include_str!` with zero external CDNs, Node.js, or runtime build dependencies.
 
 ## One-Line Install
 
 > Install directly from `ishan/wire`, or override with `WIRE_REPO=owner/wire` when testing a fork.
 
-**Linux & macOS**
+**Linux (x86_64)**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh
 # Update or uninstall later:
@@ -115,10 +115,9 @@ Pass your API key via `Authorization: Bearer wire_...` or `?access_token=wire_..
 
 ## Releases & CI
 
-Pushing a tag matching `v*` (e.g. `git tag v1.0.0 && git push --tags`) triggers `.github/workflows/release.yml`, which builds optimized release archives for:
+Pushing a tag matching `v*` (e.g. `git tag v0.1.0 && git push --tags`) triggers `.github/workflows/release.yml`, which builds optimized release archives for:
 - Linux: `wire-linux-amd64.tar.gz` and portable `wire-x86_64.AppImage`
 - Windows: `wire-windows-amd64.zip`
-- macOS: `wire-macos-arm64.tar.gz`
 
 It also generates SHA-256 `checksums.txt` and publishes the GitHub Release automatically.
 

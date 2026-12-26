@@ -1284,7 +1284,7 @@
 
     <div class="daemon-card">
       <div class="daemon-top">
-        <span class="daemon-ver"><span class="status-dot pulse" id="sideSseDot"></span><span id="sideVersion">wire v1.0.0</span></span>
+        <span class="daemon-ver"><span class="status-dot pulse" id="sideSseDot"></span><span id="sideVersion">wire v0.1.0</span></span>
         <span class="mono" id="sideSseLabel" style="font-size:10px;color:var(--emerald);">LIVE</span>
       </div>
       <div class="daemon-meta">
@@ -1782,7 +1782,7 @@
 
         <div class="kpi-grid">
           <article class="kpi-card">
-            <div class="kpi-top"><span class="kpi-label">Daemon RSS</span><span class="pill up" id="docVerPill">v1.0.0</span></div>
+            <div class="kpi-top"><span class="kpi-label">Daemon RSS</span><span class="pill up" id="docVerPill">v0.1.0</span></div>
             <div class="kpi-main emerald"><span class="kpi-num" id="docRss">0.0</span><span class="kpi-unit">MB binary</span></div>
           </article>
           <article class="kpi-card">
@@ -2315,7 +2315,7 @@
     $('tickLat').textContent = `${lat.toFixed(1)} ms`;
     $('tickShells').textContent = String(shells);
 
-    $('sideVersion').textContent = `wire v${s.version || '1.0.0'}`;
+    $('sideVersion').textContent = `wire v${s.version || '0.1.0'}`;
     $('sideRss').textContent = formatRam(rss);
     $('sidePort').textContent = `:${s.mcp_port || 55555}`;
 
@@ -2927,7 +2927,7 @@
   function renderDoctor() {
     const s = state.stats;
     const sys = state.system;
-    $('docVerPill').textContent = `v${s.version || '1.0.0'}`;
+    $('docVerPill').textContent = `v${s.version || '0.1.0'}`;
     $('docRss').textContent = Number(s.process_ram_mb || 0).toFixed(1);
     $('docHostPill').textContent = sys.hostname || 'host';
     $('docRamUsed').textContent = String(Math.round(Number(sys.ram_used_mb) || 0));

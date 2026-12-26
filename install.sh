@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-# wire installer for Linux & macOS
+# wire installer for Linux (x86_64)
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh
 #   sh install.sh --update
@@ -123,14 +123,13 @@ ARCH_RAW="$(uname -m)"
 
 case "$OS_RAW" in
   Linux*) OS="linux" ;;
-  Darwin*) OS="macos" ;;
+  Darwin*) die "No prebuilt macOS release is published. Build from source with: cargo build --release" ;;
   *) die "Unsupported operating system: ${OS_RAW}. Use install.ps1 on Windows." ;;
 esac
 
 case "$ARCH_RAW" in
   x86_64|amd64) ARCH="amd64" ;;
-  arm64|aarch64) ARCH="arm64" ;;
-  *) die "Unsupported CPU architecture: ${ARCH_RAW}." ;;
+  *) die "No prebuilt binary for CPU architecture '${ARCH_RAW}'. Build from source with: cargo build --release" ;;
 esac
 
 ARCHIVE="wire-${OS}-${ARCH}.tar.gz"

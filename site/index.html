@@ -35,7 +35,7 @@
           <path d="M5 17H9.5L12 9L15.5 20L18.5 13H23" stroke="#FF4D00" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" />
         </svg>
         <span class="brand-word">wire</span>
-        <span class="brand-ver">v1.0.0</span>
+        <span class="brand-ver">v0.1.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -640,7 +640,7 @@ M  crates/wire-tools/src/shell.rs
       <div class="dl-inner">
         <div class="dl-head">
           <h2 class="section-h2">INSTALL IN ONE LINE.</h2>
-          <p class="section-lead">Prebuilt static binaries for Linux, Windows, and macOS — or compile directly from Cargo in under a minute.</p>
+          <p class="section-lead">Prebuilt static binaries for Linux and Windows — or compile directly from Cargo in under a minute.</p>
         </div>
 
         <div class="dl-tabs" role="tablist" aria-label="Operating system downloads">
@@ -650,11 +650,8 @@ M  crates/wire-tools/src/shell.rs
           <button type="button" class="dl-tab" role="tab" aria-selected="false" data-tab="windows">
             <span class="tab-idx">02</span> WINDOWS <span class="tab-sub">.exe / PowerShell</span>
           </button>
-          <button type="button" class="dl-tab" role="tab" aria-selected="false" data-tab="macos">
-            <span class="tab-idx">03</span> MACOS <span class="tab-sub">Apple Silicon / Intel</span>
-          </button>
           <button type="button" class="dl-tab" role="tab" aria-selected="false" data-tab="source">
-            <span class="tab-idx">04</span> BUILD FROM SOURCE <span class="tab-sub">Rust / Cargo</span>
+            <span class="tab-idx">03</span> BUILD FROM SOURCE <span class="tab-sub">Rust / Cargo</span>
           </button>
         </div>
 
@@ -662,7 +659,7 @@ M  crates/wire-tools/src/shell.rs
           <!-- Tab 1: Linux -->
           <div class="dl-panel is-active" data-panel="linux" role="tabpanel">
             <div class="one-liner">
-              <div class="ol-label">ONE-LINE INSTALLER (LINUX &amp; MACOS)</div>
+              <div class="ol-label">ONE-LINE INSTALLER (LINUX X86_64)</div>
               <div class="ol-cmd">
                 <code>curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh</code>
                 <button type="button" class="copy-btn" data-copy="curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh">COPY</button>
@@ -704,7 +701,7 @@ M  crates/wire-tools/src/shell.rs
                   <span class="art-arch">SHA-256</span>
                 </div>
                 <h3 class="art-name">checksums.txt</h3>
-                <p class="art-desc">Verify every published Linux, AppImage, Windows, and macOS release artifact.</p>
+                <p class="art-desc">Verify every published Linux, AppImage, and Windows release artifact.</p>
                 <div class="art-cmd">
                   <code>sha256sum -c checksums.txt</code>
                   <button type="button" class="copy-btn" data-copy="sha256sum -c checksums.txt">COPY</button>
@@ -755,48 +752,7 @@ M  crates/wire-tools/src/shell.rs
             </div>
           </div>
 
-          <!-- Tab 3: macOS -->
-          <div class="dl-panel" data-panel="macos" role="tabpanel">
-            <div class="one-liner">
-              <div class="ol-label">ONE-LINE INSTALLER (APPLE SILICON &amp; INTEL)</div>
-              <div class="ol-cmd">
-                <code>curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh</code>
-                <button type="button" class="copy-btn" data-copy="curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh">COPY</button>
-              </div>
-            </div>
-
-            <div class="artifact-grid artifact-grid-2">
-              <article class="artifact-card">
-                <div class="art-top">
-                  <span class="art-tag">APPLE SILICON</span>
-                  <span class="art-arch">arm64</span>
-                </div>
-                <h3 class="art-name">wire-macos-arm64.tar.gz</h3>
-                <p class="art-desc">Native M1/M2/M3/M4 release archive compiled with <code>macos-latest</code> toolchain.</p>
-                <div class="art-cmd">
-                  <code>tar -xzf wire-macos-arm64.tar.gz &amp;&amp; xattr -d com.apple.quarantine ./wire</code>
-                  <button type="button" class="copy-btn" data-copy="tar -xzf wire-macos-arm64.tar.gz && xattr -d com.apple.quarantine ./wire">COPY</button>
-                </div>
-                <a href="https://github.com/ishan/wire/releases/latest/download/wire-macos-arm64.tar.gz" class="art-link">Download arm64 &#8599;</a>
-              </article>
-
-              <article class="artifact-card">
-                <div class="art-top">
-                  <span class="art-tag">MANAGE</span>
-                  <span class="art-arch">CLI</span>
-                </div>
-                <h3 class="art-name">Update &amp; Uninstall</h3>
-                <p class="art-desc">Pass flags to upgrade in place or remove the binary while keeping <code>~/.wire</code> safe.</p>
-                <div class="art-cmd">
-                  <code>curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh -s -- --update</code>
-                  <button type="button" class="copy-btn" data-copy="curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh -s -- --update">COPY</button>
-                </div>
-                <a href="https://github.com/ishan/wire#one-line-install" class="art-link">Read Install Docs &#8599;</a>
-              </article>
-            </div>
-          </div>
-
-          <!-- Tab 4: Build From Source -->
+          <!-- Tab 3: Build From Source -->
           <div class="dl-panel" data-panel="source" role="tabpanel">
             <div class="source-steps">
               <div class="src-step">
