@@ -9,6 +9,7 @@ use tokio::process::Command;
 use tokio::sync::{oneshot, RwLock};
 use uuid::Uuid;
 use wire_core::{is_sensitive_env_key, redact_secrets, EventBus, SensitiveMode, WireEvent};
+use wire_sandbox::{apply_pre_exec_sandbox, attach_child_sandbox, SandboxConfig};
 
 pub const MAX_TASK_LINES: usize = 500;
 const MAX_TASK_HISTORY: usize = 100;
@@ -102,6 +103,18 @@ impl TaskManager {
         command: &str,
         sensitive_mode: SensitiveMode,
     ) -> Result<String, String> {
+        self.spawn_task_with_sandbox(slug, cwd, command, sensitive_mode, false)
+            .await
+    }
+
+    pub async fn spawn_task_with_sandbox(
+        &self,
+        slug: &str,
+        cwd: &Path,
+        command: &str,
+        sensitive_mode: SensitiveMode,
+        sandbox: bool,
+    ) -> Result<String, String> {
         let mut cmd = build_os_shell_command(command);
         cmd.current_dir(cwd)
             .stdin(Stdio::null())
@@ -117,9 +130,13 @@ impl TaskManager {
             }
         }
 
+        let sandbox_cfg = SandboxConfig::for_root(cwd, sandbox);
+        let _pre = apply_pre_exec_sandbox(&mut cmd, &sandbox_cfg);
+
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("failed to spawn task: {e}"))?;
+        let _post = attach_child_sandbox(&child, &sandbox_cfg);
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
 

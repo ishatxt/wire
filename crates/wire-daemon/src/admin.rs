@@ -1,7 +1,10 @@
 use crate::metrics::{MAX_METRICS_BUCKETS, METRICS_SAMPLE_INTERVAL_SECS};
 use crate::state::AppState;
 use axum::{
-    extract::{Path, State},
+    extract::{
+        ws::{Message, WebSocket, WebSocketUpgrade},
+        Path, State,
+    },
     http::{header, HeaderMap, StatusCode},
     response::{
         sse::{Event, KeepAlive, Sse},
@@ -10,6 +13,7 @@ use axum::{
     routing::{delete, get, patch, post},
     Json, Router,
 };
+use futures_util::StreamExt as FuturesStreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::convert::Infallible;
@@ -23,9 +27,13 @@ use tower_http::compression::predicate::Predicate;
 use tower_http::compression::CompressionLayer;
 use wire_auth::{SECRET_CF_TOKEN, SECRET_NGROK_TOKEN, SECRET_WEBHOOK_URL};
 use wire_core::{
-    is_valid_slug, mask_webhook_url, save_config, validate_webhook_url, GuardMode, RouteConfig,
-    SensitiveMode, TunnelConfig, TunnelMode, WireEvent,
+    is_valid_slug, mask_webhook_url, save_config, validate_webhook_url, AccessScope, GuardMode,
+    RouteConfig, SensitiveMode, TunnelConfig, TunnelMode, WireEvent,
 };
+use wire_mesh::FleetTransport;
+use wire_sandbox::detect_capabilities;
+use wire_tools::{call_tool_detailed, ToolContext};
+use wire_trace::replay_trace;
 
 const DASHBOARD_HTML: &str = include_str!("../assets/dashboard.html");
 
@@ -90,6 +98,19 @@ pub fn build_admin_router(state: Arc<AppState>) -> Router {
         .route("/api/approvals/{id}/deny", post(approvals_deny_handler))
         .route("/api/mode", post(mode_handler))
         .route("/api/panic", post(panic_handler))
+        .route("/api/index/stats", get(index_stats_handler))
+        .route("/api/ws/shell/{slug}", get(ws_shell_handler))
+        .route("/api/fleet", get(fleet_list_handler))
+        .route("/api/fleet/token", post(fleet_token_handler))
+        .route("/api/fleet/join", post(fleet_join_handler))
+        .route("/api/fleet/{node_id}", delete(fleet_delete_handler))
+        .route("/api/plugins", get(plugins_list_handler))
+        .route("/api/plugins/reload", post(plugins_reload_handler))
+        .route("/api/plugins/{name}/toggle", post(plugins_toggle_handler))
+        .route("/api/plugins/{name}", delete(plugins_delete_handler))
+        .route("/api/traces", get(traces_list_handler))
+        .route("/api/traces/{id}", get(traces_get_handler))
+        .route("/api/traces/{id}/replay", post(traces_replay_handler))
         .layer(compression)
         .with_state(state)
 }
@@ -129,6 +150,10 @@ async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse 
     let tunnel_state = tunnel.state.as_str().to_string();
     let public_url = tunnel.public_url.clone();
     let active_shells = state.shells.active_count();
+    let index_stats = state.index.stats();
+    let delta_stats = state.delta.stats();
+    let fleet_snap = state.fleet.snapshot().await;
+    let sandbox_caps = detect_capabilities();
     Json(json!({
         "name": "wire",
         "version": env!("CARGO_PKG_VERSION"),
@@ -136,6 +161,7 @@ async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse 
         "bind": cfg.bind,
         "mcp_port": cfg.mcp_port,
         "admin_port": cfg.admin_port,
+        "quic_port": cfg.quic_port,
         "routes_count": cfg.routes.len(),
         "keys_count": state.auth.active_key_count(),
         "snapshots_count": state.undo.count_snapshots(),
@@ -153,6 +179,13 @@ async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse 
         "tunnel_state": tunnel_state,
         "public_url": public_url,
         "tunnel": tunnel,
+        "index": index_stats,
+        "delta": delta_stats,
+        "fleet": {
+            "online_count": fleet_snap.online_count,
+            "total_count": fleet_snap.total_count,
+        },
+        "sandbox": sandbox_caps,
     }))
 }
 
@@ -414,6 +447,7 @@ async fn routes_list_handler(State(state): State<Arc<AppState>>) -> impl IntoRes
                 "slug": slug,
                 "path": r.path,
                 "read_only": r.read_only,
+                "sandbox": r.sandbox,
                 "sensitive_mode": r.sensitive_mode.unwrap_or(cfg.sensitive_mode),
                 "description": r.description,
                 "endpoint": format!("/mcp/d/{slug}"),
@@ -429,10 +463,16 @@ struct AddRouteReq {
     path: String,
     #[serde(default)]
     read_only: bool,
+    #[serde(default = "default_sandbox_true")]
+    sandbox: bool,
     #[serde(default)]
     sensitive_mode: Option<SensitiveMode>,
     #[serde(default)]
     description: Option<String>,
+}
+
+fn default_sandbox_true() -> bool {
+    true
 }
 
 async fn routes_add_handler(
@@ -483,6 +523,7 @@ async fn routes_add_handler(
     let route = RouteConfig {
         path: canonical.clone(),
         read_only: req.read_only,
+        sandbox: req.sandbox,
         sensitive_mode: req.sensitive_mode,
         description: req.description.filter(|s| !s.trim().is_empty()),
     };
@@ -496,6 +537,11 @@ async fn routes_add_handler(
         )
             .into_response();
     }
+    state.index.watch_repo(
+        slug.clone(),
+        canonical.clone(),
+        route.sensitive_mode.unwrap_or(cfg.sensitive_mode),
+    );
 
     (
         StatusCode::CREATED,
@@ -503,6 +549,7 @@ async fn routes_add_handler(
             "slug": slug,
             "path": canonical,
             "read_only": route.read_only,
+            "sandbox": route.sandbox,
             "sensitive_mode": route.sensitive_mode.unwrap_or(cfg.sensitive_mode),
             "description": route.description,
             "endpoint": format!("/mcp/d/{slug}"),
@@ -514,6 +561,7 @@ async fn routes_add_handler(
 #[derive(Deserialize)]
 struct UpdateRouteReq {
     read_only: Option<bool>,
+    sandbox: Option<bool>,
     sensitive_mode: Option<SensitiveMode>,
 }
 
@@ -540,6 +588,9 @@ async fn routes_update_handler(
     if let Some(ro) = req.read_only {
         route.read_only = ro;
     }
+    if let Some(sb) = req.sandbox {
+        route.sandbox = sb;
+    }
     if let Some(mode) = req.sensitive_mode {
         route.sensitive_mode = Some(mode);
     }
@@ -557,6 +608,7 @@ async fn routes_update_handler(
         "slug": slug,
         "path": updated.path,
         "read_only": updated.read_only,
+        "sandbox": updated.sandbox,
         "sensitive_mode": updated.sensitive_mode.unwrap_or(fallback_mode),
         "description": updated.description,
         "endpoint": format!("/mcp/d/{slug}"),
@@ -589,6 +641,7 @@ async fn routes_delete_handler(
         )
             .into_response();
     }
+    state.index.unwatch_repo(&slug);
 
     Json(json!({ "removed": slug })).into_response()
 }
@@ -797,6 +850,396 @@ async fn panic_handler(
         .events
         .publish(WireEvent::PanicChanged { panic: next });
     Json(json!({ "panic": next })).into_response()
+}
+
+// ---------------------------------------------------------------------------
+// v2.0 Admin Handlers: Index, Live Terminal WS, Fleet Mesh, WASM, Traces
+// ---------------------------------------------------------------------------
+
+async fn index_stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    Json(json!({
+        "index": state.index.stats(),
+        "delta": state.delta.stats(),
+        "sandbox": detect_capabilities(),
+    }))
+}
+
+async fn ws_shell_handler(
+    ws: WebSocketUpgrade,
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+) -> Response {
+    ws.on_upgrade(move |socket| handle_ws_shell(socket, state, slug))
+}
+
+async fn handle_ws_shell(mut socket: WebSocket, state: Arc<AppState>, slug: String) {
+    let key = if slug == "global" {
+        "global".to_string()
+    } else {
+        format!("d/{slug}")
+    };
+    let (cwd, mode, sandbox) = {
+        let cfg = state.config.read().await;
+        if let Some(route) = cfg.routes.get(&slug) {
+            (
+                route.path.clone(),
+                route.sensitive_mode.unwrap_or(cfg.sensitive_mode),
+                route.sandbox,
+            )
+        } else {
+            (cfg.default_root.clone(), cfg.sensitive_mode, true)
+        }
+    };
+
+    let init_msg = json!({
+        "type": "state",
+        "slug": slug,
+        "takeover": state.shells.is_takeover(&key),
+    });
+    let _ = socket.send(Message::Text(init_msg.to_string().into())).await;
+
+    let mut rx = state.shells.subscribe_output(&key);
+    loop {
+        tokio::select! {
+            out = rx.recv() => {
+                match out {
+                    Ok(line) => {
+                        let frame = json!({ "type": "output", "line": line }).to_string();
+                        if socket.send(Message::Text(frame.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => break,
+                }
+            }
+            incoming = FuturesStreamExt::next(&mut socket) => {
+                let Some(Ok(msg)) = incoming else { break };
+                let text = match msg {
+                    Message::Text(t) => t.to_string(),
+                    Message::Close(_) => break,
+                    _ => continue,
+                };
+                if let Ok(val) = serde_json::from_str::<Value>(&text) {
+                    match val.get("type").and_then(Value::as_str) {
+                        Some("takeover") => {
+                            let active = val.get("active").and_then(Value::as_bool).unwrap_or(false);
+                            state.shells.set_takeover(&key, active);
+                            state.events.publish(WireEvent::ShellTakeover {
+                                slug: slug.clone(),
+                                active,
+                            });
+                            let reply = json!({ "type": "state", "slug": slug, "takeover": active });
+                            let _ = socket.send(Message::Text(reply.to_string().into())).await;
+                        }
+                        Some("stdin") => {
+                            if let Some(line) = val.get("line").and_then(Value::as_str) {
+                                if !line.trim().is_empty() {
+                                    let _ = state.shells.inject_stdin(&key, &cwd, line, mode, sandbox).await;
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                } else if !text.trim().is_empty() {
+                    let _ = state.shells.inject_stdin(&key, &cwd, &text, mode, sandbox).await;
+                }
+            }
+        }
+    }
+}
+
+async fn fleet_list_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    Json(state.fleet.snapshot().await)
+}
+
+async fn fleet_token_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+    let cfg = state.config.read().await;
+    let tok = state.fleet.issue_token(600).await;
+    let hub = format!("{}:{}", cfg.bind, cfg.quic_port);
+    let cmd = format!("wire join {hub} --name <device> --token {}", tok.token);
+    Json(json!({
+        "token": tok.token,
+        "expires_at": tok.expires_at,
+        "join_command": cmd,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct FleetJoinReq {
+    name: String,
+    addr: String,
+    token: String,
+    #[serde(default)]
+    transport: Option<FleetTransport>,
+    #[serde(default)]
+    cert_fingerprint: Option<String>,
+    #[serde(default)]
+    os: Option<String>,
+    #[serde(default)]
+    version: Option<String>,
+}
+
+async fn fleet_join_handler(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<FleetJoinReq>,
+) -> Response {
+    if !state.fleet.consume_token(&req.token).await {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "invalid or expired join token" })),
+        )
+            .into_response();
+    }
+    let node = state
+        .fleet
+        .upsert_node(
+            req.name,
+            req.addr,
+            req.transport.unwrap_or(FleetTransport::Quic),
+            req.cert_fingerprint,
+            req.os.unwrap_or_else(|| "unknown".to_string()),
+            req.version.unwrap_or_else(|| "2.0.0".to_string()),
+        )
+        .await;
+    let snap = state.fleet.snapshot().await;
+    state.events.publish(WireEvent::FleetUpdated {
+        online_count: snap.online_count,
+        total_count: snap.total_count,
+    });
+    (StatusCode::CREATED, Json(node)).into_response()
+}
+
+async fn fleet_delete_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(node_id): Path<String>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+    if state.fleet.remove_node(&node_id).await {
+        let snap = state.fleet.snapshot().await;
+        state.events.publish(WireEvent::FleetUpdated {
+            online_count: snap.online_count,
+            total_count: snap.total_count,
+        });
+        Json(json!({ "removed": node_id })).into_response()
+    } else {
+        (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("node '{node_id}' not found or protected") })),
+        )
+            .into_response()
+    }
+}
+
+async fn plugins_list_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let plugins = state.plugins.list().await;
+    Json(json!({ "plugins": plugins }))
+}
+
+async fn plugins_reload_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+    match state.plugins.reload().await {
+        Ok(count) => {
+            state.invalidate_tools_cache().await;
+            Json(json!({ "reloaded": count, "plugins": state.plugins.list().await })).into_response()
+        }
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn plugins_toggle_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+    match state.plugins.toggle(&name).await {
+        Ok(Some(info)) => {
+            state.invalidate_tools_cache().await;
+            Json(info).into_response()
+        }
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("plugin '{name}' not found") })),
+        )
+            .into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn plugins_delete_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+    match state.plugins.remove(&name).await {
+        Ok(true) => {
+            state.invalidate_tools_cache().await;
+            Json(json!({ "removed": name })).into_response()
+        }
+        Ok(false) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("plugin '{name}' not found") })),
+        )
+            .into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn traces_list_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    match state.tracer.list_traces() {
+        Ok(traces) => Json(json!({ "traces": traces })).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn traces_get_handler(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.tracer.load_trace(&id) {
+        Ok(spans) => Json(json!({ "session_id": id, "spans": spans })).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct ReplayReq {
+    #[serde(default)]
+    dry_run: bool,
+    #[serde(default)]
+    slug: Option<String>,
+}
+
+async fn traces_replay_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Option<Json<ReplayReq>>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+    let req = body.map(|Json(r)| r).unwrap_or_default();
+    let spans = match state.tracer.load_trace(&id) {
+        Ok(s) if !s.is_empty() => s,
+        Ok(_) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": format!("trace '{id}' not found or empty") })),
+            )
+                .into_response();
+        }
+        Err(err) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": err.to_string() })),
+            )
+                .into_response();
+        }
+    };
+
+    let state_clone = Arc::clone(&state);
+    let report = replay_trace(&id, &spans, req.dry_run, req.slug.as_deref(), move |route, tool, args| {
+        let st = Arc::clone(&state_clone);
+        async move {
+            let cfg = st.config.read().await.clone();
+            let clean_slug = route
+                .as_deref()
+                .map(|r| r.strip_prefix("d/").unwrap_or(r))
+                .unwrap_or("global");
+            let ctx = if let Some(rc) = cfg.routes.get(clean_slug) {
+                ToolContext {
+                    scope: AccessScope::Jailed {
+                        slug: clean_slug.to_string(),
+                        root: rc.path.clone(),
+                    },
+                    sensitive_mode: rc.sensitive_mode.unwrap_or(cfg.sensitive_mode),
+                    read_only: rc.read_only,
+                    sandbox: rc.sandbox,
+                    route_label: format!("d/{clean_slug}"),
+                    undo: Some(Arc::clone(&st.undo)),
+                    guard: Some(Arc::clone(&st.guard)),
+                    shells: Some(Arc::clone(&st.shells)),
+                    tasks: Some(Arc::clone(&st.tasks)),
+                    system: Some(st.system.clone()),
+                    index: Some(Arc::clone(&st.index)),
+                    delta: Some(Arc::clone(&st.delta)),
+                }
+            } else {
+                ToolContext {
+                    scope: AccessScope::Global {
+                        root: cfg.default_root,
+                        allow_all_partitions: cfg.allow_all_partitions,
+                    },
+                    sensitive_mode: cfg.sensitive_mode,
+                    read_only: false,
+                    sandbox: true,
+                    route_label: "global".to_string(),
+                    undo: Some(Arc::clone(&st.undo)),
+                    guard: Some(Arc::clone(&st.guard)),
+                    shells: Some(Arc::clone(&st.shells)),
+                    tasks: Some(Arc::clone(&st.tasks)),
+                    system: Some(st.system.clone()),
+                    index: Some(Arc::clone(&st.index)),
+                    delta: Some(Arc::clone(&st.delta)),
+                }
+            };
+            call_tool_detailed(&ctx, &tool, &args)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        }
+    })
+    .await;
+
+    Json(report).into_response()
 }
 
 #[cfg(test)]

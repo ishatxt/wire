@@ -124,6 +124,7 @@ pub async fn git_status(ctx: &ToolContext) -> Result<ToolOutcome, ToolError> {
         path: Some(".".to_string()),
         snapshot_id: None,
         diff: None,
+        cache_hit: false,
     })
 }
 
@@ -172,6 +173,7 @@ pub async fn git_diff(
         } else {
             Some(diff_text)
         },
+        cache_hit: false,
     })
 }
 
@@ -202,6 +204,7 @@ pub async fn git_branch(
             path: None,
             snapshot_id: None,
             diff: None,
+            cache_hit: false,
         });
     };
 
@@ -251,6 +254,7 @@ pub async fn git_branch(
         path: Some(branch_name.to_string()),
         snapshot_id: None,
         diff: None,
+        cache_hit: false,
     })
 }
 
@@ -320,6 +324,7 @@ pub async fn git_commit(
         path: Some(stage_targets.join(", ")),
         snapshot_id: None,
         diff: None,
+        cache_hit: false,
     })
 }
 

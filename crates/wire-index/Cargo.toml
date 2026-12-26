@@ -1,0 +1,18 @@
+[package]
+name = "wire-index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ignore.workspace = true
+notify.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+wire-core = { path = "../wire-core" }
+
+[dev-dependencies]
+tempfile.workspace = true

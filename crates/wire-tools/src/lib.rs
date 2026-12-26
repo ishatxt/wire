@@ -10,11 +10,19 @@ pub mod trim;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
 use thiserror::Error;
-use wire_core::{AccessScope, GuardController, JailError, SecretError, SensitiveMode, UndoStore};
+use wire_core::{
+    check_path_access, redact_secrets, relative_display, AccessScope, DeltaCache, GuardController,
+    JailError, SecretError, SensitiveMode, UndoStore,
+};
+use wire_index::{
+    extract_symbols, format_ast_map, read_symbol_span, replace_symbol_body, HybridIndex,
+    IndexManager,
+};
 
 pub use diff::unified_diff;
 pub use fs_ops::{
-    edit_file, edit_file_detailed, list_dir, read_file, write_file, write_file_detailed,
+    atomic_write, edit_file, edit_file_detailed, list_dir, read_file, read_file_with_delta,
+    write_file, write_file_detailed,
 };
 pub use git::{git_branch, git_commit, git_diff, git_status, validate_commit_args};
 pub use search::{glob_files, search_files, SearchParams};
@@ -51,6 +59,7 @@ pub struct ToolOutcome {
     pub path: Option<String>,
     pub snapshot_id: Option<String>,
     pub diff: Option<String>,
+    pub cache_hit: bool,
 }
 
 #[derive(Clone)]
@@ -58,12 +67,15 @@ pub struct ToolContext {
     pub scope: AccessScope,
     pub sensitive_mode: SensitiveMode,
     pub read_only: bool,
+    pub sandbox: bool,
     pub route_label: String,
     pub undo: Option<Arc<UndoStore>>,
     pub guard: Option<Arc<GuardController>>,
     pub shells: Option<Arc<WarmShellPool>>,
     pub tasks: Option<Arc<TaskManager>>,
     pub system: Option<SystemMonitor>,
+    pub index: Option<Arc<IndexManager>>,
+    pub delta: Option<Arc<DeltaCache>>,
 }
 
 impl ToolContext {
@@ -76,12 +88,15 @@ impl ToolContext {
             scope,
             sensitive_mode,
             read_only,
+            sandbox: false,
             route_label,
             undo: None,
             guard: None,
             shells: None,
             tasks: None,
             system: None,
+            index: None,
+            delta: None,
         }
     }
 }
@@ -104,7 +119,9 @@ fn build_all_tools() -> Vec<Value> {
                 "properties": {
                     "path": { "type": "string", "description": "File path (relative to root or absolute within jail)." },
                     "start_line": { "type": "integer", "minimum": 1, "description": "Optional 1-based starting line." },
-                    "end_line": { "type": "integer", "minimum": 1, "description": "Optional 1-based inclusive ending line." }
+                    "end_line": { "type": "integer", "minimum": 1, "description": "Optional 1-based inclusive ending line." },
+                    "session_id": { "type": "string", "description": "Optional session key enabling BLAKE3 delta context caching." },
+                    "delta_only": { "type": "boolean", "default": false, "description": "Return only a unified diff or unchanged marker if previously read in this session." }
                 },
                 "required": ["path"]
             }),
@@ -303,13 +320,67 @@ fn build_all_tools() -> Vec<Value> {
                 "required": ["message"]
             }),
         ),
+        tool_def(
+            "search_hybrid",
+            "Pure-Rust hybrid search combining BM25 lexical ranking with 256-dim i8 vector similarity.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Natural language or symbol query." },
+                    "top_k": { "type": "integer", "default": 8, "minimum": 1, "maximum": 30 }
+                },
+                "required": ["query"]
+            }),
+        ),
+        tool_def(
+            "ast_map",
+            "Return a token-compressed structural symbol skeleton (~85% smaller) for a source file.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Source file path." }
+                },
+                "required": ["path"]
+            }),
+        ),
+        tool_def(
+            "read_symbol",
+            "Extract the exact line span for a named function, struct, class, enum, trait, or method.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Source file path." },
+                    "symbol": { "type": "string", "description": "Symbol name to read." }
+                },
+                "required": ["path", "symbol"]
+            }),
+        ),
+        tool_def(
+            "edit_symbol",
+            "Replace a named symbol's exact line span atomically with Guard approval, Undo snapshot, and unified diff.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Source file path." },
+                    "symbol": { "type": "string", "description": "Symbol name to replace." },
+                    "new_body": { "type": "string", "description": "Complete replacement text for the symbol span." }
+                },
+                "required": ["path", "symbol", "new_body"]
+            }),
+        ),
     ]
 }
 
 fn is_write_tool(name: &str) -> bool {
     matches!(
         name,
-        "write_file" | "edit_file" | "run_shell" | "run_task" | "clipboard_write" | "git_commit"
+        "write_file"
+            | "edit_file"
+            | "edit_symbol"
+            | "run_shell"
+            | "run_task"
+            | "clipboard_write"
+            | "git_commit"
     )
 }
 
@@ -357,12 +428,17 @@ pub async fn call_tool_detailed(
             let path = req_str(args, "path")?;
             let start_line = opt_usize(args, "start_line");
             let end_line = opt_usize(args, "end_line");
-            let text = read_file(ctx, path, start_line, end_line).await?;
+            let session_id = opt_str(args, "session_id");
+            let delta_only = opt_bool(args, "delta_only", false);
+            let (text, cache_hit) =
+                read_file_with_delta(ctx, path, start_line, end_line, session_id, delta_only)
+                    .await?;
             Ok(ToolOutcome {
                 text,
                 path: Some(path.to_string()),
                 snapshot_id: None,
                 diff: None,
+                cache_hit,
             })
         }
         "edit_file" => {
@@ -387,6 +463,7 @@ pub async fn call_tool_detailed(
                 path: Some(path.to_string()),
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "search_files" => {
@@ -406,6 +483,7 @@ pub async fn call_tool_detailed(
                 path: Some(path.to_string()),
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "glob_files" => {
@@ -418,6 +496,7 @@ pub async fn call_tool_detailed(
                 path: Some(path.to_string()),
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "run_shell" => {
@@ -444,12 +523,13 @@ pub async fn call_tool_detailed(
                 .ok_or_else(|| ToolError::Internal("warm shell pool unavailable".to_string()))?;
             let cwd = ctx.scope.resolve(".")?;
             let out = pool
-                .run(
+                .run_with_sandbox(
                     &ctx.route_label,
                     &cwd,
                     command,
                     timeout_secs,
                     ctx.sensitive_mode,
+                    ctx.sandbox,
                 )
                 .await
                 .map_err(ToolError::Internal)?;
@@ -458,6 +538,7 @@ pub async fn call_tool_detailed(
                 path: Some(command.to_string()),
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "run_task" => {
@@ -483,7 +564,13 @@ pub async fn call_tool_detailed(
                 .ok_or_else(|| ToolError::Internal("task manager unavailable".to_string()))?;
             let cwd = ctx.scope.resolve(".")?;
             let task_id = mgr
-                .spawn_task(&ctx.route_label, &cwd, command, ctx.sensitive_mode)
+                .spawn_task_with_sandbox(
+                    &ctx.route_label,
+                    &cwd,
+                    command,
+                    ctx.sensitive_mode,
+                    ctx.sandbox,
+                )
                 .await
                 .map_err(ToolError::Internal)?;
             let body = json!({ "task_id": task_id, "status": "running" });
@@ -492,6 +579,7 @@ pub async fn call_tool_detailed(
                 path: Some(command.to_string()),
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "task_status" => {
@@ -511,6 +599,7 @@ pub async fn call_tool_detailed(
                 path: Some(task_id.to_string()),
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "task_cancel" => {
@@ -525,6 +614,7 @@ pub async fn call_tool_detailed(
                 path: Some(task_id.to_string()),
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "list_tasks" => {
@@ -539,6 +629,7 @@ pub async fn call_tool_detailed(
                 path: None,
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "system_stats" => {
@@ -554,6 +645,7 @@ pub async fn call_tool_detailed(
                 path: None,
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "clipboard_read" => {
@@ -563,6 +655,7 @@ pub async fn call_tool_detailed(
                 path: None,
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "clipboard_write" => {
@@ -590,6 +683,7 @@ pub async fn call_tool_detailed(
                 path: Some("clipboard".to_string()),
                 snapshot_id: None,
                 diff: None,
+                cache_hit: false,
             })
         }
         "git_status" => git_status(ctx).await,
@@ -617,8 +711,190 @@ pub async fn call_tool_detailed(
                 .unwrap_or_default();
             git_commit(ctx, message, &paths).await
         }
+        "search_hybrid" => {
+            let query = req_str(args, "query")?;
+            let top_k = opt_usize(args, "top_k").unwrap_or(8).clamp(1, 30);
+            let docs = collect_route_docs(ctx).await;
+            let idx = HybridIndex::from_documents(&docs);
+            let hits = idx.search(query, top_k);
+            if hits.is_empty() {
+                return Ok(ToolOutcome {
+                    text: "no hybrid matches found".to_string(),
+                    path: None,
+                    snapshot_id: None,
+                    diff: None,
+                    cache_hit: false,
+                });
+            }
+            let mut out = String::new();
+            for h in hits {
+                let snippet = redact_secrets(&h.snippet, ctx.sensitive_mode);
+                out.push_str(&format!(
+                    "### {}:{}..{} (score {:.3}, bm25 {:.3}, vec {:.3})\n{}\n\n",
+                    h.path, h.start_line, h.end_line, h.score, h.bm25_score, h.vector_score, snippet
+                ));
+            }
+            Ok(ToolOutcome {
+                text: out.trim_end().to_string(),
+                path: None,
+                snapshot_id: None,
+                diff: None,
+                cache_hit: ctx.index.is_some(),
+            })
+        }
+        "ast_map" => {
+            let path = req_str(args, "path")?;
+            let resolved = ctx.scope.resolve(path)?;
+            let rel = relative_display(ctx.scope.base_dir(), &resolved);
+            check_path_access(&rel, ctx.sensitive_mode)?;
+            let raw = tokio::fs::read_to_string(&resolved).await?;
+            let symbols = extract_symbols(&resolved, &raw);
+            Ok(ToolOutcome {
+                text: format_ast_map(&rel, &symbols),
+                path: Some(rel),
+                snapshot_id: None,
+                diff: None,
+                cache_hit: false,
+            })
+        }
+        "read_symbol" => {
+            let path = req_str(args, "path")?;
+            let symbol = req_str(args, "symbol")?;
+            let resolved = ctx.scope.resolve(path)?;
+            let rel = relative_display(ctx.scope.base_dir(), &resolved);
+            check_path_access(&rel, ctx.sensitive_mode)?;
+            let raw = tokio::fs::read_to_string(&resolved).await?;
+            let Some((sym, snippet)) = read_symbol_span(&resolved, &raw, symbol) else {
+                return Err(ToolError::InvalidInput(format!(
+                    "symbol '{symbol}' not found in {rel}"
+                )));
+            };
+            let safe = redact_secrets(&snippet, ctx.sensitive_mode);
+            Ok(ToolOutcome {
+                text: format!(
+                    "# {rel} :: {} {} [L{}-L{}]\n{safe}",
+                    sym.kind.as_str(),
+                    sym.name,
+                    sym.start_line,
+                    sym.end_line
+                ),
+                path: Some(rel),
+                snapshot_id: None,
+                diff: None,
+                cache_hit: false,
+            })
+        }
+        "edit_symbol" => {
+            if ctx.read_only {
+                return Err(ToolError::ReadOnly);
+            }
+            let path = req_str(args, "path")?;
+            let symbol = req_str(args, "symbol")?;
+            let new_body = req_str_allow_empty(args, "new_body")?;
+            let resolved = ctx.scope.resolve(path)?;
+            let rel = relative_display(ctx.scope.base_dir(), &resolved);
+            check_path_access(&rel, ctx.sensitive_mode)?;
+            let original = tokio::fs::read_to_string(&resolved).await?;
+            let (sym, updated) = replace_symbol_body(&resolved, &original, symbol, new_body)
+                .map_err(ToolError::InvalidInput)?;
+            let diff = unified_diff(&rel, &original, &updated);
+            let safe_diff = redact_secrets(&diff, ctx.sensitive_mode);
+            if let Some(guard) = &ctx.guard {
+                guard
+                    .request_approval(
+                        "edit_symbol",
+                        &ctx.route_label,
+                        &rel,
+                        &safe_diff,
+                        &format!("Replace symbol `{}` in {rel}", sym.name),
+                    )
+                    .await
+                    .map_err(ToolError::Denied)?;
+            }
+            let snapshot_id = if let Some(undo) = &ctx.undo {
+                let snap = undo
+                    .record_snapshot(
+                        &ctx.route_label,
+                        &resolved,
+                        &rel,
+                        "edit_symbol",
+                        Some(&original),
+                        &safe_diff,
+                    )
+                    .map_err(|e| ToolError::Internal(format!("undo snapshot failed: {e}")))?;
+                Some(snap.id)
+            } else {
+                None
+            };
+            atomic_write(&resolved, updated.as_bytes()).await?;
+            if let Some(delta) = &ctx.delta {
+                delta.invalidate_path(&resolved);
+            }
+            if let Some(index) = &ctx.index {
+                if let Some(slug) = ctx.scope.slug() {
+                    index.reindex_file(slug, &resolved);
+                }
+            }
+            Ok(ToolOutcome {
+                text: format!(
+                    "replaced symbol {} [L{}-L{}] in {rel}\n{safe_diff}",
+                    sym.name, sym.start_line, sym.end_line
+                ),
+                path: Some(rel),
+                snapshot_id,
+                diff: Some(safe_diff),
+                cache_hit: false,
+            })
+        }
         other => Err(ToolError::UnknownTool(other.to_string())),
     }
+}
+
+async fn collect_route_docs(ctx: &ToolContext) -> Vec<(String, String)> {
+    if let (Some(index), Some(slug)) = (&ctx.index, ctx.scope.slug()) {
+        let cached = index.documents_for(slug);
+        if !cached.is_empty() {
+            return cached;
+        }
+    }
+    let root = ctx.scope.base_dir().to_path_buf();
+    let mode = ctx.sensitive_mode;
+    tokio::task::spawn_blocking(move || {
+        let mut docs = Vec::new();
+        let walker = ignore::WalkBuilder::new(&root)
+            .hidden(false)
+            .git_ignore(true)
+            .follow_links(false)
+            .build();
+        for res in walker {
+            let Ok(entry) = res else { continue };
+            if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+                continue;
+            }
+            let p = entry.path();
+            let rel = relative_display(&root, p);
+            if wire_core::is_sensitive_path(&rel, mode) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.len() > 256 * 1024 {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(p) else { continue };
+            if fs_ops::is_likely_binary(&bytes) {
+                continue;
+            }
+            if let Ok(text) = String::from_utf8(bytes) {
+                docs.push((rel, text));
+                if docs.len() >= 500 {
+                    break;
+                }
+            }
+        }
+        docs
+    })
+    .await
+    .unwrap_or_default()
 }
 
 fn req_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, ToolError> {
@@ -782,8 +1058,8 @@ mod tests {
     fn cached_tools_filters_write_tools_when_read_only() {
         let rw = list_tools(false);
         let ro = list_tools(true);
-        assert_eq!(rw.len(), 18);
-        assert_eq!(ro.len(), 12);
+        assert_eq!(rw.len(), 22);
+        assert_eq!(ro.len(), 15);
         assert!(ro.iter().all(|t| {
             let name = t.get("name").and_then(Value::as_str).unwrap_or("");
             !is_write_tool(name)

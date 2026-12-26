@@ -11,7 +11,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 use wire_core::{AccessScope, AuditEvent};
+use wire_mesh::{forward_https_mcp, parse_target_arg};
 use wire_tools::{call_tool_detailed, ToolContext, ToolError};
+use wire_trace::TraceSpan;
 
 const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
 
@@ -20,6 +22,7 @@ pub fn build_mcp_router(state: Arc<AppState>) -> Router {
         .route("/health", get(health_handler))
         .route("/mcp", post(mcp_global_handler))
         .route("/mcp/d/{slug}", post(mcp_route_handler))
+        .route("/mcp/n/{node}", post(mcp_node_handler))
         .with_state(state)
 }
 
@@ -43,9 +46,12 @@ async fn mcp_global_handler(
     Query(query): Query<HashMap<String, String>>,
     Json(body): Json<Value>,
 ) -> Response {
+    let auth_start = Instant::now();
     if let Some(resp) = authorize_request(&state, &headers, &query, None, "global") {
         return resp;
     }
+    let auth_us = auth_start.elapsed().as_micros() as u64;
+    let bearer = extract_token(&headers, &query);
 
     let cfg = state.config.read().await.clone();
     let ctx = ToolContext {
@@ -55,14 +61,17 @@ async fn mcp_global_handler(
         },
         sensitive_mode: cfg.sensitive_mode,
         read_only: false,
+        sandbox: true,
         route_label: "global".to_string(),
         undo: Some(Arc::clone(&state.undo)),
         guard: Some(Arc::clone(&state.guard)),
         shells: Some(Arc::clone(&state.shells)),
         tasks: Some(Arc::clone(&state.tasks)),
         system: Some(state.system.clone()),
+        index: Some(Arc::clone(&state.index)),
+        delta: Some(Arc::clone(&state.delta)),
     };
-    handle_mcp_rpc(&state, &body, "global", ctx).await
+    handle_mcp_rpc(&state, &body, "global", ctx, auth_us, bearer.as_deref()).await
 }
 
 async fn mcp_route_handler(
@@ -73,6 +82,7 @@ async fn mcp_route_handler(
     Json(body): Json<Value>,
 ) -> Response {
     let required_scope = format!("d/{slug}");
+    let auth_start = Instant::now();
     if let Some(resp) = authorize_request(
         &state,
         &headers,
@@ -82,6 +92,8 @@ async fn mcp_route_handler(
     ) {
         return resp;
     }
+    let auth_us = auth_start.elapsed().as_micros() as u64;
+    let bearer = extract_token(&headers, &query);
 
     let cfg = state.config.read().await.clone();
     let Some(route) = cfg.routes.get(&slug).cloned() else {
@@ -106,14 +118,53 @@ async fn mcp_route_handler(
         },
         sensitive_mode: route.sensitive_mode.unwrap_or(cfg.sensitive_mode),
         read_only: route.read_only,
+        sandbox: route.sandbox,
         route_label: required_scope.clone(),
         undo: Some(Arc::clone(&state.undo)),
         guard: Some(Arc::clone(&state.guard)),
         shells: Some(Arc::clone(&state.shells)),
         tasks: Some(Arc::clone(&state.tasks)),
         system: Some(state.system.clone()),
+        index: Some(Arc::clone(&state.index)),
+        delta: Some(Arc::clone(&state.delta)),
     };
-    handle_mcp_rpc(&state, &body, &required_scope, ctx).await
+    handle_mcp_rpc(&state, &body, &required_scope, ctx, auth_us, bearer.as_deref()).await
+}
+
+async fn mcp_node_handler(
+    State(state): State<Arc<AppState>>,
+    Path(node): Path<String>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    Json(body): Json<Value>,
+) -> Response {
+    if let Some(resp) = authorize_request(&state, &headers, &query, None, &format!("n/{node}")) {
+        return resp;
+    }
+    let Some(peer) = state.fleet.resolve_node(&node).await else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(rpc_error(
+                body.get("id").cloned().unwrap_or(Value::Null),
+                -32004,
+                &format!("fleet node '@{node}' not found"),
+            )),
+        )
+            .into_response();
+    };
+    let bearer = extract_token(&headers, &query);
+    match forward_https_mcp(&peer.addr, bearer.as_deref(), &body).await {
+        Ok(resp) => (StatusCode::OK, Json(resp)).into_response(),
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(rpc_error(
+                body.get("id").cloned().unwrap_or(Value::Null),
+                -32005,
+                &format!("failed to reach fleet node '@{node}': {err}"),
+            )),
+        )
+            .into_response(),
+    }
 }
 
 fn authorize_request(
@@ -206,6 +257,8 @@ async fn handle_mcp_rpc(
     body: &Value,
     route_label: &str,
     ctx: ToolContext,
+    auth_us: u64,
+    bearer: Option<&str>,
 ) -> Response {
     if !body.is_object() {
         return (
@@ -245,12 +298,12 @@ async fn handle_mcp_rpc(
 
     if method == "tools/list" {
         let id_bytes = serde_json::to_vec(&id).unwrap_or_else(|_| b"null".to_vec());
-        let result_bytes = state.cached_tools_bytes(ctx.read_only);
+        let result_bytes = state.cached_tools_bytes(ctx.read_only).await;
         let mut buf = Vec::with_capacity(32 + id_bytes.len() + result_bytes.len());
         buf.extend_from_slice(br#"{"jsonrpc":"2.0","id":"#);
         buf.extend_from_slice(&id_bytes);
         buf.extend_from_slice(br#","result":"#);
-        buf.extend_from_slice(result_bytes);
+        buf.extend_from_slice(&result_bytes);
         buf.push(b'}');
         return (
             StatusCode::OK,
@@ -289,7 +342,9 @@ async fn handle_mcp_rpc(
             "id": id,
             "result": {}
         }),
-        "tools/call" => dispatch_tool_call(state, id, params, route_label, &ctx).await,
+        "tools/call" => {
+            dispatch_tool_call(state, id, params, route_label, &ctx, auth_us, bearer).await
+        }
         other => rpc_error(id, -32601, &format!("method not found: {other}")),
     };
 
@@ -302,6 +357,8 @@ async fn dispatch_tool_call(
     params: &Value,
     route_label: &str,
     ctx: &ToolContext,
+    auth_us: u64,
+    bearer: Option<&str>,
 ) -> Value {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return rpc_error(id, -32602, "missing tool name in params.name");
@@ -309,13 +366,144 @@ async fn dispatch_tool_call(
     let empty_args = json!({});
     let args = params.get("arguments").unwrap_or(&empty_args);
     let req_path = args.get("path").and_then(Value::as_str).map(str::to_string);
+    let session_id = args
+        .get("session_id")
+        .and_then(Value::as_str)
+        .unwrap_or("default")
+        .to_string();
+    let bytes_in = serde_json::to_vec(args).map(|b| b.len() as u64).unwrap_or(0);
+
+    // Optional `@node` fleet target routing
+    if let Some(target_node) = parse_target_arg(args.get("target").and_then(Value::as_str)) {
+        let Some(peer) = state.fleet.resolve_node(&target_node).await else {
+            return rpc_error(id, -32004, &format!("fleet node '@{target_node}' not found"));
+        };
+        let mut clean_args = args.clone();
+        if let Some(obj) = clean_args.as_object_mut() {
+            obj.remove("target");
+        }
+        let fwd_payload = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "tools/call",
+            "params": { "name": name, "arguments": clean_args }
+        });
+        let start = Instant::now();
+        let res = forward_https_mcp(&peer.addr, bearer, &fwd_payload).await;
+        let exec_us = start.elapsed().as_micros() as u64;
+        let status_label = if res.is_ok() { "ok" } else { "error" };
+        let _ = state
+            .tracer
+            .record(TraceSpan {
+                seq: 0,
+                timestamp: chrono::Utc::now(),
+                session_id,
+                route: Some(route_label.to_string()),
+                target_node: Some(target_node),
+                tool: name.to_string(),
+                args: args.clone(),
+                status: status_label.to_string(),
+                total_us: auth_us + exec_us,
+                auth_us,
+                guard_us: 0,
+                exec_us,
+                bytes_in,
+                bytes_out: res
+                    .as_ref()
+                    .ok()
+                    .and_then(|v| serde_json::to_vec(v).ok())
+                    .map(|b| b.len() as u64)
+                    .unwrap_or(0),
+                cache_hit: false,
+            })
+            .await;
+        return match res {
+            Ok(v) => v,
+            Err(err) => rpc_error(id, -32005, &format!("remote mesh call failed: {err}")),
+        };
+    }
+
+    // Dynamic sandboxed WASM plugin dispatch
+    if !ctx.read_only && state.plugins.has_enabled_tool(name).await {
+        let start = Instant::now();
+        let res = state.plugins.call_plugin_tool(name, args).await;
+        let exec_us = start.elapsed().as_micros() as u64;
+        let latency_ms = exec_us / 1000;
+        return match res {
+            Ok(val) => {
+                let text = serde_json::to_string_pretty(&val).unwrap_or_else(|_| val.to_string());
+                let bytes_out = text.len() as u64;
+                state.events.record_audit(AuditEvent::new(
+                    name,
+                    route_label,
+                    req_path,
+                    latency_ms,
+                    "ok",
+                    None,
+                    None,
+                    None,
+                ));
+                let _ = state
+                    .tracer
+                    .record(TraceSpan {
+                        seq: 0,
+                        timestamp: chrono::Utc::now(),
+                        session_id,
+                        route: Some(route_label.to_string()),
+                        target_node: None,
+                        tool: name.to_string(),
+                        args: args.clone(),
+                        status: "ok".to_string(),
+                        total_us: auth_us + exec_us,
+                        auth_us,
+                        guard_us: 0,
+                        exec_us,
+                        bytes_in,
+                        bytes_out,
+                        cache_hit: false,
+                    })
+                    .await;
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "content": [{ "type": "text", "text": text }],
+                        "isError": false,
+                    }
+                })
+            }
+            Err(err) => {
+                state.events.record_audit(AuditEvent::new(
+                    name,
+                    route_label,
+                    req_path,
+                    latency_ms,
+                    "error",
+                    Some(err.to_string()),
+                    None,
+                    None,
+                ));
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "content": [{ "type": "text", "text": err.to_string() }],
+                        "isError": true,
+                    }
+                })
+            }
+        };
+    }
 
     let start = Instant::now();
     let result = call_tool_detailed(ctx, name, args).await;
-    let latency_ms = start.elapsed().as_millis() as u64;
+    let exec_us = start.elapsed().as_micros() as u64;
+    let latency_ms = exec_us / 1000;
 
     match result {
         Ok(outcome) => {
+            let bytes_out = outcome.text.len() as u64;
+            let cache_hit = outcome.cache_hit;
             state.events.record_audit(AuditEvent::new(
                 name,
                 route_label,
@@ -326,6 +514,26 @@ async fn dispatch_tool_call(
                 outcome.snapshot_id,
                 outcome.diff,
             ));
+            let _ = state
+                .tracer
+                .record(TraceSpan {
+                    seq: 0,
+                    timestamp: chrono::Utc::now(),
+                    session_id,
+                    route: Some(route_label.to_string()),
+                    target_node: None,
+                    tool: name.to_string(),
+                    args: args.clone(),
+                    status: "ok".to_string(),
+                    total_us: auth_us + exec_us,
+                    auth_us,
+                    guard_us: 0,
+                    exec_us,
+                    bytes_in,
+                    bytes_out,
+                    cache_hit,
+                })
+                .await;
             json!({
                 "jsonrpc": "2.0",
                 "id": id,
@@ -364,6 +572,26 @@ async fn dispatch_tool_call(
                 None,
                 None,
             ));
+            let _ = state
+                .tracer
+                .record(TraceSpan {
+                    seq: 0,
+                    timestamp: chrono::Utc::now(),
+                    session_id,
+                    route: Some(route_label.to_string()),
+                    target_node: None,
+                    tool: name.to_string(),
+                    args: args.clone(),
+                    status: status.to_string(),
+                    total_us: auth_us + exec_us,
+                    auth_us,
+                    guard_us: 0,
+                    exec_us,
+                    bytes_in,
+                    bytes_out: 0,
+                    cache_hit: false,
+                })
+                .await;
             json!({
                 "jsonrpc": "2.0",
                 "id": id,
@@ -406,6 +634,7 @@ mod tests {
             RouteConfig {
                 path: root.to_path_buf(),
                 read_only: true,
+                sandbox: true,
                 sensitive_mode: None,
                 description: None,
             },
@@ -435,7 +664,7 @@ mod tests {
             "method": "initialize",
             "params": {}
         });
-        let resp = handle_mcp_rpc(&state, &init_req, "d/ro", ctx.clone()).await;
+        let resp = handle_mcp_rpc(&state, &init_req, "d/ro", ctx.clone(), 0, None).await;
         assert_eq!(resp.status(), StatusCode::OK);
 
         let list_req = json!({
@@ -443,7 +672,7 @@ mod tests {
             "id": 2,
             "method": "tools/list",
         });
-        let resp = handle_mcp_rpc(&state, &list_req, "d/ro", ctx).await;
+        let resp = handle_mcp_rpc(&state, &list_req, "d/ro", ctx, 0, None).await;
         assert_eq!(resp.status(), StatusCode::OK);
     }
 
@@ -464,7 +693,7 @@ mod tests {
             "jsonrpc": "2.0",
             "method": "notifications/initialized"
         });
-        let resp = handle_mcp_rpc(&state, &req, "global", ctx).await;
+        let resp = handle_mcp_rpc(&state, &req, "global", ctx, 0, None).await;
         assert_eq!(resp.status(), StatusCode::ACCEPTED);
     }
 
@@ -488,6 +717,8 @@ mod tests {
             &json!({ "name": "read_file", "arguments": { "path": "hello.txt" } }),
             "d/test",
             &ctx,
+            0,
+            None,
         )
         .await;
         assert_eq!(ok["result"]["isError"], false);
@@ -502,6 +733,8 @@ mod tests {
             &json!({ "name": "read_file", "arguments": { "path": "../etc/passwd" } }),
             "d/test",
             &ctx,
+            0,
+            None,
         )
         .await;
         assert_eq!(escaped["result"]["isError"], true);

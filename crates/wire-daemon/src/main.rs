@@ -24,9 +24,13 @@ use tokio::net::{TcpListener, TcpStream};
 use tracing_subscriber::EnvFilter;
 use wire_auth::{AuthStore, SECRET_CF_TOKEN, SECRET_NGROK_TOKEN};
 use wire_core::{
-    default_config_path, is_valid_slug, load_config, save_config, RouteConfig, TunnelConfig,
-    TunnelMode, UndoStore, WireConfig, DEFAULT_ADMIN_PORT, DEFAULT_BIND, DEFAULT_MCP_PORT,
+    default_config_dir, default_config_path, is_valid_slug, load_config, save_config,
+    RouteConfig, TunnelConfig, TunnelMode, UndoStore, WireConfig, DEFAULT_ADMIN_PORT,
+    DEFAULT_BIND, DEFAULT_MCP_PORT,
 };
+use wire_mesh::{ensure_node_identity, start_quic_listener};
+use wire_trace::{replay_trace, TraceRecorder};
+use wire_wasm::PluginManager;
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -88,10 +92,67 @@ enum Commands {
     },
     /// Run local diagnostics (config, vault key, ports, binaries, warm shell latency)
     Doctor,
+    /// Manage multi-device P2P QUIC fleet mesh
+    Fleet {
+        #[command(subcommand)]
+        action: FleetCmd,
+    },
+    /// Join a remote wire hub using a one-time join token
+    Join {
+        hub_addr: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        token: String,
+    },
+    /// Manage sandboxed WASM plugins
+    Plugin {
+        #[command(subcommand)]
+        action: PluginCmd,
+    },
+    /// Inspect recorded .wiretrace macro sessions
+    Trace {
+        #[command(subcommand)]
+        action: TraceCmd,
+    },
+    /// Replay a recorded .wiretrace macro session
+    Replay {
+        trace_id: String,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        slug: Option<String>,
+    },
     /// Start MCP server, Mission Control dashboard, and tunnel supervisor
     Start,
     /// Ping /health and print uptime, version, and registered routes
     Status,
+}
+
+#[derive(Subcommand)]
+enum FleetCmd {
+    /// Initialize local node TLS identity and emit a join token command
+    Init,
+    /// List fleet nodes from the running daemon
+    List,
+}
+
+#[derive(Subcommand)]
+enum PluginCmd {
+    /// List installed WASM plugins
+    List,
+    /// Install a .wasm plugin and sidecar .json manifest
+    Add { wasm: PathBuf, manifest: PathBuf },
+    /// Enable or disable an installed WASM plugin
+    Toggle { name: String },
+    /// Remove an installed WASM plugin
+    Remove { name: String },
+}
+
+#[derive(Subcommand)]
+enum TraceCmd {
+    /// List recorded .wiretrace sessions
+    List,
 }
 
 #[derive(Subcommand)]
@@ -192,6 +253,19 @@ async fn main() -> Result<()> {
             ServiceCmd::Uninstall => service::uninstall_service(),
         },
         Commands::Doctor => doctor::run_doctor(&cfg_path).await,
+        Commands::Fleet { action } => cmd_fleet(&cfg_path, action).await,
+        Commands::Join {
+            hub_addr,
+            name,
+            token,
+        } => cmd_join(&cfg_path, &hub_addr, &name, &token).await,
+        Commands::Plugin { action } => cmd_plugin(action).await,
+        Commands::Trace { action } => cmd_trace(action),
+        Commands::Replay {
+            trace_id,
+            dry_run,
+            slug,
+        } => cmd_replay(&cfg_path, &trace_id, dry_run, slug.as_deref()).await,
         Commands::Start => cmd_start(&cfg_path).await,
         Commands::Status => cmd_status(&cfg_path).await,
     }
@@ -264,6 +338,7 @@ fn cmd_route(cfg_path: &Path, action: RouteCmd) -> Result<()> {
                 RouteConfig {
                     path: canonical.clone(),
                     read_only,
+                    sandbox: true,
                     sensitive_mode: None,
                     description,
                 },
@@ -477,7 +552,53 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
     let guard_mode = cfg.guard_mode;
     let tunnel_mode = cfg.tunnel.mode.as_str();
 
+    let quic_bind = format_host_port(&cfg.bind, cfg.quic_port);
+    let quic_port = cfg.quic_port;
+    let route_entries: Vec<(String, PathBuf, wire_core::SensitiveMode)> = cfg
+        .routes
+        .iter()
+        .map(|(slug, r)| {
+            (
+                slug.clone(),
+                r.path.clone(),
+                r.sensitive_mode.unwrap_or(cfg.sensitive_mode),
+            )
+        })
+        .collect();
+
     let state = Arc::new(AppState::new(cfg, cfg_path.to_path_buf(), auth, undo));
+    if let Ok(reloaded) = state.plugins.reload().await {
+        tracing::info!("loaded {reloaded} WASM plugin(s)");
+    }
+    state.invalidate_tools_cache().await;
+
+    for (slug, root, smode) in route_entries {
+        state.index.watch_repo(slug, root, smode);
+    }
+
+    let quic_handle = match quic_bind.parse::<SocketAddr>() {
+        Ok(qaddr) => match ensure_node_identity(&default_config_dir()) {
+            Ok(identity) => match start_quic_listener(qaddr, &identity, "local".to_string()) {
+                Ok(h) => {
+                    tracing::info!("QUIC mesh:         udp://{} (0-RTT)", h.local_addr);
+                    Some(h)
+                }
+                Err(err) => {
+                    tracing::warn!("QUIC mesh listener skipped on udp://{qaddr}: {err}");
+                    None
+                }
+            },
+            Err(err) => {
+                tracing::warn!("mesh TLS identity skipped: {err}");
+                None
+            }
+        },
+        Err(err) => {
+            tracing::warn!("invalid QUIC bind address (port {quic_port}): {err}");
+            None
+        }
+    };
+
     state.tunnel.start();
 
     let mcp_app = build_mcp_router(Arc::clone(&state));
@@ -534,6 +655,9 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
 
     shutdown_signal().await;
     let _ = shutdown_tx.send(true);
+    if let Some(qh) = quic_handle {
+        qh.abort();
+    }
     state.tunnel.shutdown();
     state.tasks.cancel_all().await;
     state.shells.kill_all().await;
@@ -713,4 +837,187 @@ async fn shutdown_signal() {
         () = terminate => {},
     }
     tracing::info!("shutdown signal received, stopping wire daemon");
+}
+
+async fn cmd_fleet(cfg_path: &Path, action: FleetCmd) -> Result<()> {
+    let cfg = load_config(cfg_path)?;
+    match action {
+        FleetCmd::Init => {
+            let id = ensure_node_identity(&default_config_dir())?;
+            println!(
+                "mesh TLS identity ready (sha256: {})",
+                &id.fingerprint_sha256[..16]
+            );
+            println!("QUIC listener port: udp://{}", cfg.quic_port);
+            println!(
+                "Issue a join token via POST http://127.0.0.1:{}/api/fleet/token",
+                cfg.admin_port
+            );
+            Ok(())
+        }
+        FleetCmd::List => {
+            let admin_target = format!("127.0.0.1:{}", cfg.admin_port);
+            let snap = fetch_json_path(&admin_target, "/api/fleet").await?;
+            println!("{}", serde_json::to_string_pretty(&snap)?);
+            Ok(())
+        }
+    }
+}
+
+async fn cmd_join(cfg_path: &Path, hub_addr: &str, name: &str, token: &str) -> Result<()> {
+    let cfg = load_config(cfg_path).unwrap_or_default();
+    let id = ensure_node_identity(&default_config_dir())?;
+    let base = hub_addr.trim_end_matches('/');
+    let url = if base.starts_with("http://") || base.starts_with("https://") {
+        format!("{base}/api/fleet/join")
+    } else {
+        format!("http://{base}/api/fleet/join")
+    };
+    let client = reqwest::Client::new();
+    let resp = client
+        .post(&url)
+        .json(&serde_json::json!({
+            "name": name,
+            "addr": format!("127.0.0.1:{}", cfg.mcp_port),
+            "token": token,
+            "transport": "quic",
+            "cert_fingerprint": id.fingerprint_sha256,
+            "os": std::env::consts::OS,
+            "version": env!("CARGO_PKG_VERSION"),
+        }))
+        .send()
+        .await
+        .with_context(|| format!("connect to hub {url}"))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        bail!("hub rejected join ({status}): {text}");
+    }
+    println!("joined fleet mesh as @{name}: {text}");
+    Ok(())
+}
+
+async fn cmd_plugin(action: PluginCmd) -> Result<()> {
+    let mgr = PluginManager::new(default_config_dir().join("plugins"))?;
+    let _ = mgr.reload().await?;
+    match action {
+        PluginCmd::List => {
+            let plugins = mgr.list().await;
+            if plugins.is_empty() {
+                println!(
+                    "no WASM plugins installed in {}",
+                    mgr.plugins_dir().display()
+                );
+                return Ok(());
+            }
+            for p in plugins {
+                let state = if p.enabled { "enabled" } else { "disabled" };
+                println!(
+                    "{}  {}  [{}]  fuel={}  mem={}KiB  {}B",
+                    p.name,
+                    p.tool_name,
+                    state,
+                    p.fuel_limit,
+                    p.max_memory_bytes / 1024,
+                    p.wasm_size_bytes
+                );
+            }
+        }
+        PluginCmd::Add { wasm, manifest } => {
+            let info = mgr.install(&wasm, &manifest).await?;
+            println!("installed plugin {} -> tool {}", info.name, info.tool_name);
+        }
+        PluginCmd::Toggle { name } => {
+            match mgr.toggle(&name).await? {
+                Some(info) => println!(
+                    "plugin {} is now {}",
+                    info.name,
+                    if info.enabled { "enabled" } else { "disabled" }
+                ),
+                None => bail!("plugin '{name}' not found"),
+            }
+        }
+        PluginCmd::Remove { name } => {
+            if mgr.remove(&name).await? {
+                println!("removed plugin '{name}'");
+            } else {
+                bail!("plugin '{name}' not found");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn cmd_trace(action: TraceCmd) -> Result<()> {
+    let recorder = TraceRecorder::new(default_config_dir().join("traces"));
+    match action {
+        TraceCmd::List => {
+            let traces = recorder.list_traces()?;
+            if traces.is_empty() {
+                println!("no traces recorded yet in {}", recorder.dir().display());
+                return Ok(());
+            }
+            for t in traces {
+                println!(
+                    "{}  spans={}  total={}us  avg={}us  hits={}  errs={}",
+                    t.session_id,
+                    t.span_count,
+                    t.total_us,
+                    t.avg_us,
+                    t.cache_hits,
+                    t.error_count
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn cmd_replay(
+    cfg_path: &Path,
+    trace_id: &str,
+    dry_run: bool,
+    slug: Option<&str>,
+) -> Result<()> {
+    let recorder = TraceRecorder::new(default_config_dir().join("traces"));
+    let spans = recorder.load_trace(trace_id)?;
+    if spans.is_empty() {
+        bail!("trace '{trace_id}' not found or empty");
+    }
+    let cfg = load_config(cfg_path).unwrap_or_default();
+    let report = replay_trace(trace_id, &spans, dry_run, slug, move |route, tool, args| {
+        let cfg = cfg.clone();
+        async move {
+            let clean_slug = route
+                .as_deref()
+                .map(|r| r.strip_prefix("d/").unwrap_or(r))
+                .unwrap_or("global");
+            let ctx = if let Some(rc) = cfg.routes.get(clean_slug) {
+                wire_tools::ToolContext::basic(
+                    wire_core::AccessScope::Jailed {
+                        slug: clean_slug.to_string(),
+                        root: rc.path.clone(),
+                    },
+                    rc.sensitive_mode.unwrap_or(cfg.sensitive_mode),
+                    rc.read_only,
+                )
+            } else {
+                wire_tools::ToolContext::basic(
+                    wire_core::AccessScope::Global {
+                        root: cfg.default_root,
+                        allow_all_partitions: cfg.allow_all_partitions,
+                    },
+                    cfg.sensitive_mode,
+                    false,
+                )
+            };
+            wire_tools::call_tool_detailed(&ctx, &tool, &args)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        }
+    })
+    .await;
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(())
 }

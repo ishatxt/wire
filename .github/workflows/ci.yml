@@ -33,9 +33,22 @@ jobs:
       - name: Run tests
         run: cargo test --workspace
 
+  check-macos:
+    name: Compile Check (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check workspace compiles on macOS
+        run: cargo check --workspace --all-targets
+
   build-release:
     name: Release (${{ matrix.os }})
-    needs: [check]
+    needs: [check, check-macos]
     strategy:
       fail-fast: false
       matrix:

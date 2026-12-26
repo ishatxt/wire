@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::io::AsyncWriteExt;
 use wire_core::{
     check_path_access, is_sensitive_path, redact_secrets, relative_display, truncate_utf8,
+    DeltaResult,
 };
 
 pub const MAX_READ_BYTES: usize = 256 * 1024;
@@ -32,6 +33,18 @@ pub async fn read_file(
     start_line: Option<usize>,
     end_line: Option<usize>,
 ) -> Result<String, ToolError> {
+    let (text, _hit) = read_file_with_delta(ctx, path, start_line, end_line, None, false).await?;
+    Ok(text)
+}
+
+pub async fn read_file_with_delta(
+    ctx: &ToolContext,
+    path: &str,
+    start_line: Option<usize>,
+    end_line: Option<usize>,
+    session_id: Option<&str>,
+    delta_only: bool,
+) -> Result<(String, bool), ToolError> {
     let resolved = ctx.scope.resolve(path)?;
     let rel = relative_display(ctx.scope.base_dir(), &resolved);
     check_sensitive(&resolved, &rel, ctx)?;
@@ -85,15 +98,54 @@ pub async fn read_file(
     };
 
     let redacted = redact_secrets(&slice_text, ctx.sensitive_mode);
-    if redacted.len() > MAX_READ_BYTES {
-        let clipped = truncate_utf8(&redacted, MAX_READ_BYTES);
-        Ok(format!(
-            "{header}\n{clipped}\n\n[truncated: showing {} of {} bytes; use start_line/end_line to read more]",
-            clipped.len(),
-            redacted.len()
+    let mut cache_hit = false;
+    let body = if delta_only && start_line.is_none() && end_line.is_none() {
+        if let (Some(delta), Some(sess)) = (&ctx.delta, session_id.filter(|s| !s.is_empty())) {
+            match delta.record_or_diff(sess, &resolved, &redacted) {
+                DeltaResult::Unchanged { hash_hex, .. } => {
+                    cache_hit = true;
+                    return Ok((
+                        format!("# {rel} [UNCHANGED blake3:{}]", &hash_hex[..12.min(hash_hex.len())]),
+                        true,
+                    ));
+                }
+                DeltaResult::Diff {
+                    unified_diff,
+                    saved_bytes,
+                    ..
+                } => {
+                    cache_hit = true;
+                    return Ok((
+                        format!("# {rel} [DELTA saved {saved_bytes} bytes]\n{unified_diff}"),
+                        true,
+                    ));
+                }
+                DeltaResult::Full { .. } => redacted,
+            }
+        } else {
+            redacted
+        }
+    } else {
+        if start_line.is_none() && end_line.is_none() {
+            if let (Some(delta), Some(sess)) = (&ctx.delta, session_id.filter(|s| !s.is_empty())) {
+                let _ = delta.record_or_diff(sess, &resolved, &redacted);
+            }
+        }
+        redacted
+    };
+
+    if body.len() > MAX_READ_BYTES {
+        let clipped = truncate_utf8(&body, MAX_READ_BYTES);
+        Ok((
+            format!(
+                "{header}\n{clipped}\n\n[truncated: showing {} of {} bytes; use start_line/end_line to read more]",
+                clipped.len(),
+                body.len()
+            ),
+            cache_hit,
         ))
     } else {
-        Ok(format!("{header}\n{redacted}"))
+        Ok((format!("{header}\n{body}"), cache_hit))
     }
 }
 
@@ -161,6 +213,14 @@ pub async fn write_file_detailed(
     };
 
     atomic_write(&resolved, content.as_bytes()).await?;
+    if let Some(delta) = &ctx.delta {
+        delta.invalidate_path(&resolved);
+    }
+    if let Some(index) = &ctx.index {
+        if let Some(slug) = ctx.scope.slug() {
+            index.reindex_file(slug, &resolved);
+        }
+    }
     let lines = content.lines().count();
     Ok(ToolOutcome {
         text: format!("wrote {} bytes ({lines} lines) to {rel}", content.len()),
@@ -171,6 +231,7 @@ pub async fn write_file_detailed(
         } else {
             Some(safe_diff)
         },
+        cache_hit: false,
     })
 }
 
@@ -239,6 +300,7 @@ pub async fn edit_file_detailed(
             path: Some(rel),
             snapshot_id: None,
             diff: None,
+            cache_hit: false,
         });
     }
 
@@ -270,11 +332,20 @@ pub async fn edit_file_detailed(
     };
 
     atomic_write(&resolved, updated.as_bytes()).await?;
+    if let Some(delta) = &ctx.delta {
+        delta.invalidate_path(&resolved);
+    }
+    if let Some(index) = &ctx.index {
+        if let Some(slug) = ctx.scope.slug() {
+            index.reindex_file(slug, &resolved);
+        }
+    }
     Ok(ToolOutcome {
         text: format!("edited {rel} ({matches} replacement(s))\n{safe_diff}"),
         path: Some(rel),
         snapshot_id,
         diff: Some(safe_diff),
+        cache_hit: false,
     })
 }
 

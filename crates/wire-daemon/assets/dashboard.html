@@ -851,8 +851,8 @@
     grid-template-columns: repeat(4, 1fr);
     gap: 10px;
     align-items: end;
-    height: 82px;
-    padding-top: 12px;
+    height: 118px;
+    padding-top: 14px;
   }
   .mini-bar-col { display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
   .mini-bar-track {
@@ -1129,10 +1129,240 @@
   .toast.err { border-color: var(--crimson-border); color: #fecdd3; }
   .toast.warn { border-color: var(--amber-border); color: #fde68a; }
 
+  /* Human Live Shell Takeover Signal Orange top border glow */
+  body.takeover-active::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    border-top: 3px solid var(--orange);
+    pointer-events: none;
+    z-index: 88;
+    box-shadow: inset 0 18px 46px rgba(255, 77, 0, 0.16);
+  }
+  body.panic-active.takeover-active::after {
+    border-top-color: var(--crimson);
+    box-shadow: inset 0 18px 42px rgba(244, 63, 94, 0.16);
+  }
+
+  /* ── v2.0 Fleet Mesh ─────────────────────────────────── */
+  .fleet-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 14px;
+  }
+  .node-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--inset-top);
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: border-color 150ms var(--ease);
+  }
+  .node-card:hover { border-color: var(--line-hover); }
+  .node-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .node-name { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--text); }
+  .node-addr { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); margin-top: 3px; word-break: break-all; }
+  .node-bars { display: flex; flex-direction: column; gap: 8px; }
+  .node-bar-row { display: flex; flex-direction: column; gap: 4px; }
+  .node-bar-lbl { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--text-2); }
+  .node-bar-lbl strong { color: var(--text); font-variant-numeric: tabular-nums; }
+  .node-bar-track { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+  .node-bar-fill { height: 100%; border-radius: 99px; background: var(--orange); transition: width 220ms var(--ease); }
+  .node-bar-fill.cyan { background: var(--cyan); }
+  .node-bar-fill.emerald { background: var(--emerald); }
+  .node-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); padding-top: 8px; border-top: 1px solid var(--line); }
+
+  /* ── v2.0 Live Terminal ──────────────────────────────── */
+  .terminal-frame {
+    background: #060709;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--inset-top);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 460px;
+    transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease);
+  }
+  .terminal-frame.takeover {
+    border-color: var(--orange);
+    box-shadow: 0 0 0 1px rgba(255, 77, 0, 0.25), 0 0 36px rgba(255, 77, 0, 0.12), var(--inset-top);
+  }
+  .terminal-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .terminal-output {
+    flex: 1;
+    min-height: 360px;
+    max-height: 520px;
+    overflow-y: auto;
+    padding: 14px 16px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+  }
+  .term-line-sys { color: var(--text-3); }
+  .term-line-cmd { color: #ff824d; font-weight: 600; }
+  .term-line-err { color: #fda4af; }
+  .terminal-input-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--elevated);
+    border-top: 1px solid var(--line);
+  }
+  .terminal-prompt { font-family: var(--font-mono); font-size: 12px; color: var(--orange); font-weight: 700; white-space: nowrap; }
+  .terminal-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--text);
+  }
+  .terminal-input::placeholder { color: var(--text-3); }
+  .takeover-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 13px;
+    border-radius: 99px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: var(--orange-soft);
+    border: 1px solid var(--orange-border);
+    color: #ff8c59;
+    transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+  }
+  .takeover-btn:hover { background: rgba(255, 77, 0, 0.24); color: var(--text); }
+  .takeover-btn.active {
+    background: var(--orange);
+    border-color: var(--orange);
+    color: #07080a;
+    box-shadow: 0 0 18px rgba(255, 77, 0, 0.42);
+  }
+
+  /* ── v2.0 WASM Plugins ───────────────────────────────── */
+  .plugin-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .plugin-stat {
+    background: var(--elevated);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 9px;
+  }
+  .plugin-stat-k { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; }
+  .plugin-stat-v { font-family: var(--font-mono); font-size: 12px; color: var(--text); font-weight: 600; margin-top: 2px; }
+
+  /* ── v2.0 Traces & Flamegraph ────────────────────────── */
+  .trace-layout {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .trace-list { max-height: 520px; overflow-y: auto; }
+  .trace-session {
+    width: 100%;
+    text-align: left;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: background 120ms var(--ease);
+  }
+  .trace-session:last-child { border-bottom: none; }
+  .trace-session:hover { background: rgba(255, 255, 255, 0.025); }
+  .trace-session.active {
+    background: var(--sidebar-active);
+    box-shadow: inset 3px 0 0 var(--orange);
+  }
+  .trace-id { font-family: var(--font-mono); font-size: 12px; font-weight: 650; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trace-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); display: flex; justify-content: space-between; gap: 8px; }
+  .flame-legend {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-2);
+  }
+  .flame-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+  .flame-stage {
+    position: relative;
+    width: 100%;
+    min-height: 220px;
+    padding: 14px 16px 16px;
+    overflow-x: auto;
+  }
+  .flame-stage svg { width: 100%; display: block; min-width: 560px; }
+  .flame-tooltip {
+    position: fixed;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(12px, -110%);
+    background: var(--elevated);
+    border: 1px solid var(--line-hover);
+    border-radius: 10px;
+    padding: 9px 12px;
+    min-width: 205px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), var(--inset-top);
+    z-index: 110;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    transition: opacity 80ms var(--ease);
+  }
+  .flame-tooltip.show { opacity: 1; }
+  .replay-report {
+    margin-top: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #08090c;
+    overflow: hidden;
+  }
+  .replay-head {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    flex-wrap: wrap;
+  }
+
   /* Responsive */
   @media (max-width: 1120px) {
     .kpi-grid { grid-template-columns: 1fr; }
     .bottom-grid { grid-template-columns: 1fr; }
+    .trace-layout { grid-template-columns: 1fr; }
     .tunnel-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .audit-main { grid-template-columns: 10px 66px 76px minmax(0, 1fr) 58px auto; }
@@ -1213,6 +1443,15 @@
             </span>
             <span class="nav-badge" id="navTasksCount">0</span>
           </button>
+          <button type="button" class="nav-item" data-nav="terminal">
+            <span class="nav-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="7 9 10 12 7 15"/><line x1="13" y1="15" x2="17" y2="15"/>
+              </svg>
+              <span class="nav-text">Live Terminal</span>
+            </span>
+            <span class="nav-badge" id="navTakeoverBadge" style="display:none;">YOU</span>
+          </button>
           <button type="button" class="nav-item" data-nav="undo">
             <span class="nav-left">
               <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -1221,6 +1460,34 @@
               <span class="nav-text">Time-Travel Undo</span>
             </span>
             <span class="nav-badge" id="navUndoCount">0</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="fleet">
+            <span class="nav-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/>
+                <path d="M10.7 7.2 6.3 15.8M13.3 7.2l4.4 8.6M7.5 18h9"/>
+              </svg>
+              <span class="nav-text">Fleet Mesh</span>
+            </span>
+            <span class="nav-badge live" id="navFleetCount">1</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="plugins">
+            <span class="nav-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2 4 6.5v11L12 22l8-4.5v-11L12 2z"/><path d="M12 22V11.5M20 6.5 12 11.5 4 6.5"/>
+              </svg>
+              <span class="nav-text">WASM Plugins</span>
+            </span>
+            <span class="nav-badge" id="navPluginsCount">0</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="traces">
+            <span class="nav-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="15" y2="6"/><line x1="7" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="12" y2="18"/>
+              </svg>
+              <span class="nav-text">Traces &amp; Flame</span>
+            </span>
+            <span class="nav-badge" id="navTracesCount">0</span>
           </button>
         </div>
       </div>
@@ -1284,7 +1551,7 @@
 
     <div class="daemon-card">
       <div class="daemon-top">
-        <span class="daemon-ver"><span class="status-dot pulse" id="sideSseDot"></span><span id="sideVersion">wire v0.1.0</span></span>
+        <span class="daemon-ver"><span class="status-dot pulse" id="sideSseDot"></span><span id="sideVersion">wire v2.0.0</span></span>
         <span class="mono" id="sideSseLabel" style="font-size:10px;color:var(--emerald);">LIVE</span>
       </div>
       <div class="daemon-meta">
@@ -1322,6 +1589,8 @@
         <span class="ticker-item">AVG <strong id="tickLat">0.0 ms</strong></span>
         <span class="ticker-sep">|</span>
         <span class="ticker-item">WARM SHELLS <strong id="tickShells">0</strong></span>
+        <span class="ticker-sep">|</span>
+        <span class="pill cyan" id="tickIndexPill" title="Trigram Index & Delta Token Savings">IDX 0f · Δ 0 B</span>
         <span class="ticker-sep">|</span>
         <span class="pill up" id="tickGuardPill">TURBO</span>
       </div>
@@ -1782,7 +2051,7 @@
 
         <div class="kpi-grid">
           <article class="kpi-card">
-            <div class="kpi-top"><span class="kpi-label">Daemon RSS</span><span class="pill up" id="docVerPill">v0.1.0</span></div>
+            <div class="kpi-top"><span class="kpi-label">Daemon RSS</span><span class="pill up" id="docVerPill">v2.0.0</span></div>
             <div class="kpi-main emerald"><span class="kpi-num" id="docRss">0.0</span><span class="kpi-unit">MB binary</span></div>
           </article>
           <article class="kpi-card">
@@ -1818,6 +2087,13 @@
                 </div>
               </div>
               <div>
+                <div style="font-size:11.5px;color:var(--text-2);margin-bottom:5px;">OS Sandbox isolation</div>
+                <div class="jail-mini-row">
+                  <span class="mono" id="docSandboxDetail" style="font-size:11.5px;color:var(--text-2);">Checking capabilities…</span>
+                  <span class="pill" id="docSandboxPill">check</span>
+                </div>
+              </div>
+              <div>
                 <div style="font-size:11.5px;color:var(--text-2);margin-bottom:5px;">Remove auto-start daemon</div>
                 <div class="jail-mini-row">
                   <span class="mono" style="font-size:12px;">wire service uninstall</span>
@@ -1825,6 +2101,123 @@
                 </div>
               </div>
             </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ══ VIEW: FLEET MESH ═════════════════════════════ -->
+      <section class="view" id="view-fleet">
+        <div class="page-head">
+          <div>
+            <h1>Fleet Mesh</h1>
+            <p>Multi-device QUIC/0-RTT &amp; HTTPS mesh nodes addressed via <span class="mono">@node</span> targets.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-pill" id="refreshFleetBtn">Refresh</button>
+            <button type="button" class="btn btn-orange" id="genJoinTokenBtn">Generate Join Command</button>
+          </div>
+        </div>
+
+        <div class="key-reveal" id="fleetJoinReveal">
+          <div style="min-width:0;">
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;">Single-use join command (valid 10m)</div>
+            <div class="mono" id="fleetJoinCmd" style="font-size:12.5px;font-weight:700;margin-top:4px;word-break:break-all;"></div>
+          </div>
+          <button type="button" class="btn btn-emerald btn-sm" id="copyJoinCmdBtn">Copy Command</button>
+        </div>
+
+        <div class="fleet-grid" id="fleetGrid"></div>
+      </section>
+
+      <!-- ══ VIEW: LIVE TERMINAL ══════════════════════════ -->
+      <section class="view" id="view-terminal">
+        <div class="page-head">
+          <div>
+            <h1>Live Terminal</h1>
+            <p>Real-time WebSocket stream attached to warm shells with instant human takeover.</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="pill" id="termWsPill">IDLE</span>
+            <select id="termSlugSelect" class="select mono" style="height:32px;width:auto;min-width:150px;"></select>
+            <button type="button" class="btn btn-sm" id="termReconnectBtn">Reconnect</button>
+          </div>
+        </div>
+
+        <div class="terminal-frame" id="terminalFrame">
+          <div class="terminal-toolbar">
+            <div style="display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:11.5px;color:var(--text-2);">
+              <span class="status-dot" id="termStateDot"></span>
+              <span id="termOwnerLabel">AI CONTROLLED</span>
+              <span style="color:var(--text-3);">·</span>
+              <span id="termRouteLabel">global</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" class="btn btn-sm" id="termClearBtn">Clear</button>
+              <button type="button" class="takeover-btn" id="termTakeoverBtn">TAKE OVER</button>
+            </div>
+          </div>
+          <pre class="terminal-output" id="termOutput"><span class="term-line-sys">Attach to a jail or global warm shell to stream live stdout/stderr over WebSocket…</span></pre>
+          <form class="terminal-input-bar" id="termForm">
+            <span class="terminal-prompt" id="termPrompt">wire:global $</span>
+            <input id="termInput" class="terminal-input" placeholder="Type command and press Enter to inject into warm shell…" autocomplete="off" />
+            <button type="submit" class="btn btn-orange btn-sm">Send</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ══ VIEW: WASM PLUGINS ═══════════════════════════ -->
+      <section class="view" id="view-plugins">
+        <div class="page-head">
+          <div>
+            <h1>WASM Plugins</h1>
+            <p>Zero-trust WebAssembly MCP extensions metered by <span class="mono">wasmi</span> fuel and memory caps.</p>
+          </div>
+          <button type="button" class="btn btn-orange btn-pill" id="reloadPluginsBtn">Reload Plugins</button>
+        </div>
+
+        <div class="cards-grid" id="pluginsGrid"></div>
+      </section>
+
+      <!-- ══ VIEW: TRACES & FLAMEGRAPH ════════════════════ -->
+      <section class="view" id="view-traces">
+        <div class="page-head">
+          <div>
+            <h1>Traces &amp; Flamegraph</h1>
+            <p>Microsecond <span class="mono">.wiretrace</span> session recordings with pure-SVG span breakdown and 1-click replay.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-pill" id="refreshTracesBtn">Refresh</button>
+            <button type="button" class="btn" id="replayDryBtn" disabled>Dry Run</button>
+            <button type="button" class="btn btn-orange" id="replayMacroBtn" disabled>Replay Macro</button>
+          </div>
+        </div>
+
+        <div class="trace-layout">
+          <article class="bento">
+            <div class="bento-head">
+              <div class="bento-title">Recorded Sessions</div>
+              <span class="pill" id="tracesTotalPill">0</span>
+            </div>
+            <div class="trace-list" id="tracesList"></div>
+          </article>
+
+          <article class="bento">
+            <div class="bento-head">
+              <div>
+                <div class="bento-title" id="traceActiveTitle">Select a trace session</div>
+                <div class="bento-sub mono" id="traceActiveMeta">Click any span bar to inspect microsecond timing</div>
+              </div>
+              <div class="flame-legend">
+                <span><span class="flame-dot" style="background:#38BDF8;"></span>Auth</span>
+                <span><span class="flame-dot" style="background:#F59E0B;"></span>Guard</span>
+                <span><span class="flame-dot" style="background:#FF4D00;"></span>Exec</span>
+                <span><span class="flame-dot" style="background:#10B981;"></span>Delta Hit</span>
+              </div>
+            </div>
+            <div class="flame-stage" id="flameStage">
+              <div class="empty"><strong>No trace selected</strong>Run MCP tool calls to capture <span class="mono">.wiretrace</span> microsecond spans.</div>
+            </div>
+            <div id="replayReportWrap" style="padding:0 16px 16px;"></div>
           </article>
         </div>
       </section>
@@ -1848,6 +2241,7 @@
 </div>
 
 <div class="toast-wrap" id="toastWrap"></div>
+<div class="flame-tooltip" id="flameTooltip"></div>
 
 <script>
 (() => {
@@ -1869,6 +2263,14 @@
     events: [],
     tunnel: {},
     notify: { configured: false, webhook_masked: null, notify_on_approval: true, notify_on_panic: true },
+    fleet: { local_node: 'local', online_count: 1, total_count: 1, nodes: [] },
+    plugins: [],
+    traces: [],
+    activeTraceId: null,
+    activeSpans: [],
+    termWs: null,
+    termSlug: 'global',
+    termTakeover: false,
     sseConnected: false,
     chartMetric: 'avg_latency_ms',
     chartWindow: 60,
@@ -1964,7 +2366,11 @@
     mission: 'Mission Control',
     routes: 'Repo Jails',
     tasks: 'Background Tasks',
+    terminal: 'Live Terminal',
     undo: 'Time-Travel Undo',
+    fleet: 'Fleet Mesh',
+    plugins: 'WASM Plugins',
+    traces: 'Traces & Flamegraph',
     keys: 'API Keys Vault',
     tunnels: 'Tunnels',
     connect: 'Quick Connect',
@@ -1986,6 +2392,13 @@
     if (viewId === 'mission') scheduleChartRender();
     if (viewId === 'connect') renderConnect();
     if (viewId === 'doctor') renderDoctor();
+    if (viewId === 'fleet') loadFleet().catch(() => {});
+    if (viewId === 'plugins') loadPlugins().catch(() => {});
+    if (viewId === 'traces') loadTraces().catch(() => {});
+    if (viewId === 'terminal') {
+      renderTermSlugSelect();
+      if (!state.termWs || state.termWs.readyState > 1) connectTerminalWs(state.termSlug);
+    }
   }
 
   /* ── Data loaders ─────────────────────────────────────── */
@@ -2061,6 +2474,37 @@
   async function loadNotify() {
     state.notify = await api('/api/notify');
     renderNotify();
+  }
+
+  async function loadFleet() {
+    state.fleet = await api('/api/fleet');
+    renderFleet();
+    renderStats();
+  }
+
+  async function loadPlugins() {
+    const data = await api('/api/plugins');
+    state.plugins = Array.isArray(data.plugins) ? data.plugins : [];
+    renderPlugins();
+  }
+
+  async function loadTraces() {
+    const data = await api('/api/traces');
+    state.traces = Array.isArray(data.traces) ? data.traces : [];
+    renderTracesList();
+    if (state.activeTraceId && state.traces.some((t) => t.session_id === state.activeTraceId)) {
+      await loadTraceDetail(state.activeTraceId);
+    } else if (state.traces.length && !state.activeTraceId) {
+      await loadTraceDetail(state.traces[0].session_id);
+    }
+  }
+
+  async function loadTraceDetail(sessionId) {
+    state.activeTraceId = sessionId;
+    const data = await api(`/api/traces/${encodeURIComponent(sessionId)}`);
+    state.activeSpans = Array.isArray(data.spans) ? data.spans : [];
+    renderTracesList();
+    renderFlamegraph();
   }
 
   /* ── Smooth SVG Paths & Charts ────────────────────────── */
@@ -2315,13 +2759,26 @@
     $('tickLat').textContent = `${lat.toFixed(1)} ms`;
     $('tickShells').textContent = String(shells);
 
-    $('sideVersion').textContent = `wire v${s.version || '0.1.0'}`;
+    const idx = s.index || {};
+    const dlt = s.delta || {};
+    const savedBytes = Number(dlt.bytes_saved || 0);
+    const savedLabel = savedBytes >= 1048576
+      ? `${(savedBytes / 1048576).toFixed(1)} MB`
+      : (savedBytes >= 1024 ? `${(savedBytes / 1024).toFixed(1)} KB` : `${savedBytes} B`);
+    const idxPill = $('tickIndexPill');
+    if (idxPill) {
+      idxPill.textContent = `IDX ${Number(idx.files_indexed || 0)}f · Δ ${savedLabel}`;
+      idxPill.title = `Trigrams: ${Number(idx.trigrams_count || 0)} | Unchanged hits: ${Number(dlt.hits_unchanged || 0)} | Diff hits: ${Number(dlt.hits_diff || 0)} | ~${Number(dlt.tokens_saved_est || 0)} tokens saved`;
+    }
+
+    $('sideVersion').textContent = `wire v${s.version || '2.0.0'}`;
     $('sideRss').textContent = formatRam(rss);
     $('sidePort').textContent = `:${s.mcp_port || 55555}`;
 
     $('navRoutesCount').textContent = String(s.routes_count || 0);
     $('navKeysCount').textContent = String(s.keys_count || 0);
     $('navUndoCount').textContent = String(s.snapshots_count || 0);
+    if (s.fleet) $('navFleetCount').textContent = `${s.fleet.online_count ?? 1}`;
 
     const pending = state.approvals.length;
     const pb = $('navPendingBadge');
@@ -2457,8 +2914,8 @@
   function toolGroup(tool) {
     const t = String(tool || '').toLowerCase();
     if (t.startsWith('git_')) return 'git';
-    if (t === 'read_file' || t === 'list_dir' || t === 'search_files' || t === 'glob_files' || t === 'clipboard_read') return 'read';
-    if (t === 'edit_file' || t === 'write_file') return 'edit';
+    if (t === 'read_file' || t === 'list_dir' || t === 'search_files' || t === 'search_hybrid' || t === 'glob_files' || t === 'ast_map' || t === 'read_symbol' || t === 'clipboard_read') return 'read';
+    if (t === 'edit_file' || t === 'edit_symbol' || t === 'write_file') return 'edit';
     if (t === 'run_shell') return 'shell';
     if (t.includes('task')) return 'task';
     return 'other';
@@ -2477,13 +2934,18 @@
   function toolShort(tool) {
     const t = String(tool || '').toLowerCase();
     if (t === 'read_file') return 'READ';
+    if (t === 'read_symbol') return 'SYMBOL';
     if (t === 'edit_file') return 'EDIT';
+    if (t === 'edit_symbol') return 'SYM-ED';
     if (t === 'write_file') return 'WRITE';
     if (t === 'list_dir') return 'LIST';
     if (t === 'search_files') return 'SEARCH';
+    if (t === 'search_hybrid') return 'HYBRID';
+    if (t === 'ast_map') return 'AST';
     if (t === 'glob_files') return 'GLOB';
     if (t === 'run_shell') return 'SHELL';
     if (t.startsWith('git_')) return t.slice(4).toUpperCase();
+    if (t.startsWith('wasm_')) return 'WASM';
     if (t.includes('task')) return 'TASK';
     return t.toUpperCase().slice(0, 7);
   }
@@ -2652,6 +3114,10 @@
               <span>Strict secret redaction</span>
               <button type="button" class="switch emerald ${strict ? 'on' : ''}" data-strict="${esc(r.slug)}" data-val="${strict ? '1' : '0'}" aria-label="Toggle strict secret redaction"></button>
             </div>
+            <div class="switch-row">
+              <span>OS Sandbox isolation</span>
+              <button type="button" class="switch emerald ${r.sandbox !== false ? 'on' : ''}" data-sandbox="${esc(r.slug)}" data-val="${r.sandbox !== false ? '1' : '0'}" aria-label="Toggle OS sandbox"></button>
+            </div>
             <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;">
               <button type="button" class="btn btn-sm" data-copy-route="${esc(r.slug)}">Copy /mcp/d/${esc(r.slug)}</button>
               <button type="button" class="btn btn-danger btn-sm" data-del-route="${esc(r.slug)}">Remove</button>
@@ -2680,6 +3146,16 @@
         } catch (err) { toast(err.message, 'err'); }
       });
     });
+    grid.querySelectorAll('[data-sandbox]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const next = b.dataset.val !== '1';
+        try {
+          await api(`/api/routes/${encodeURIComponent(b.dataset.sandbox)}`, { method: 'PATCH', body: JSON.stringify({ sandbox: next }) });
+          toast(`${b.dataset.sandbox}: sandbox ${next ? 'enabled' : 'disabled'}`);
+          await loadRoutes();
+        } catch (err) { toast(err.message, 'err'); }
+      });
+    });
     grid.querySelectorAll('[data-copy-route]').forEach((b) => {
       b.addEventListener('click', () => copyText(`${activeBaseUrl()}/mcp/d/${b.dataset.copyRoute}`, `Copied /mcp/d/${b.dataset.copyRoute}`));
     });
@@ -2702,6 +3178,7 @@
     $('connectRoute').innerHTML = [`<option value="">Global · /mcp</option>`]
       .concat(state.routes.map((r) => `<option value="${esc(r.slug)}">Jail · /mcp/d/${esc(r.slug)}</option>`))
       .join('');
+    renderTermSlugSelect();
     renderConnect();
   }
 
@@ -2927,7 +3404,7 @@
   function renderDoctor() {
     const s = state.stats;
     const sys = state.system;
-    $('docVerPill').textContent = `v${s.version || '0.1.0'}`;
+    $('docVerPill').textContent = `v${s.version || '2.0.0'}`;
     $('docRss').textContent = Number(s.process_ram_mb || 0).toFixed(1);
     $('docHostPill').textContent = sys.hostname || 'host';
     $('docRamUsed').textContent = String(Math.round(Number(sys.ram_used_mb) || 0));
@@ -2937,6 +3414,15 @@
     ep.textContent = `${errs} error${errs === 1 ? '' : 's'}`;
     ep.className = `pill ${errs > 0 ? 'err' : 'up'}`;
     $('docUptime').textContent = formatUptime(s.uptime_secs || 0);
+
+    const sb = s.sandbox || {};
+    const sbPill = $('docSandboxPill');
+    const sbDetail = $('docSandboxDetail');
+    if (sbPill && sbDetail) {
+      sbDetail.textContent = sb.mechanism ? `${sb.os || 'os'} · ${sb.mechanism}` : 'unknown';
+      sbPill.textContent = sb.available ? 'ACTIVE' : 'FALLBACK';
+      sbPill.className = `pill ${sb.available ? 'up' : 'warn'}`;
+    }
 
     const procs = Array.isArray(sys.top_processes) ? sys.top_processes : [];
     const wrap = $('docProcessesWrap');
@@ -2959,18 +3445,389 @@
       </table>`;
   }
 
+  /* ── v2.0 Fleet Mesh ──────────────────────────────────── */
+  function renderFleet() {
+    const snap = state.fleet || { nodes: [], online_count: 0, total_count: 0 };
+    const nodes = Array.isArray(snap.nodes) ? snap.nodes : [];
+    $('navFleetCount').textContent = String(snap.online_count ?? nodes.filter((n) => n.online).length);
+    const grid = $('fleetGrid');
+    if (!nodes.length) {
+      grid.innerHTML = `<article class="bento" style="grid-column:1/-1;"><div class="empty"><strong>No fleet nodes connected</strong>Click Generate Join Command above to pair another device over QUIC/0-RTT.</div></article>`;
+      return;
+    }
+    grid.innerHTML = nodes.map((n) => {
+      const tr = String(n.transport || 'local').toUpperCase();
+      const trCls = tr === 'QUIC' ? 'orange' : (tr === 'HTTPS' ? 'cyan' : 'up');
+      const cpu = Math.max(0, Math.min(100, Number(n.cpu_percent) || 0));
+      const ram = Math.max(0, Math.min(100, Number(n.ram_percent) || 0));
+      const isLocal = n.id === 'local' || n.name === snap.local_node;
+      return `
+        <article class="node-card">
+          <div class="node-top">
+            <div style="min-width:0;">
+              <div class="node-name">
+                <span class="status-dot ${n.online ? 'pulse' : 'crimson'}"></span>
+                <span>@${esc(n.name)}</span>
+              </div>
+              <div class="node-addr">${esc(n.addr)}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="pill ${trCls}">${esc(tr)}</span>
+              <span class="pill ${n.online ? 'up' : 'err'}">${n.online ? `${Number(n.ping_ms || 0).toFixed(1)} ms` : 'OFFLINE'}</span>
+            </div>
+          </div>
+          <div class="node-bars">
+            <div class="node-bar-row">
+              <div class="node-bar-lbl"><span>CPU</span><strong>${cpu.toFixed(1)}%</strong></div>
+              <div class="node-bar-track"><div class="node-bar-fill" style="width:${cpu.toFixed(1)}%;"></div></div>
+            </div>
+            <div class="node-bar-row">
+              <div class="node-bar-lbl"><span>RAM</span><strong>${ram.toFixed(1)}%</strong></div>
+              <div class="node-bar-track"><div class="node-bar-fill cyan" style="width:${ram.toFixed(1)}%;"></div></div>
+            </div>
+          </div>
+          <div class="node-meta">
+            <span>${esc(n.os || 'os')} · v${esc(n.version || '2.0.0')}</span>
+            ${isLocal ? `<span class="pill" style="font-size:9.5px;padding:1px 6px;">HUB</span>` : `<button type="button" class="btn btn-danger btn-sm" data-del-node="${esc(n.id)}">Remove</button>`}
+          </div>
+        </article>`;
+    }).join('');
+    grid.querySelectorAll('[data-del-node]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        try {
+          await api(`/api/fleet/${encodeURIComponent(b.dataset.delNode)}`, { method: 'DELETE' });
+          toast(`Removed node ${b.dataset.delNode}`, 'warn');
+          await loadFleet();
+        } catch (err) { toast(err.message, 'err'); }
+      });
+    });
+  }
+
+  /* ── v2.0 Live Terminal (WebSocket + Human Takeover) ──── */
+  function renderTermSlugSelect() {
+    const sel = $('termSlugSelect');
+    if (!sel) return;
+    const prev = state.termSlug || 'global';
+    const opts = [`<option value="global">global (default)</option>`]
+      .concat(state.routes.map((r) => `<option value="${esc(r.slug)}">d/${esc(r.slug)}</option>`));
+    sel.innerHTML = opts.join('');
+    sel.value = Array.from(sel.options).some((o) => o.value === prev) ? prev : 'global';
+    state.termSlug = sel.value;
+    $('termPrompt').textContent = `wire:${state.termSlug} $`;
+    $('termRouteLabel').textContent = state.termSlug === 'global' ? 'global' : `d/${state.termSlug}`;
+  }
+
+  function appendTermLine(text, cls = '') {
+    const out = $('termOutput');
+    if (!out) return;
+    const span = document.createElement('div');
+    if (cls) span.className = cls;
+    span.textContent = text;
+    out.appendChild(span);
+    while (out.childNodes.length > 600) out.removeChild(out.firstChild);
+    out.scrollTop = out.scrollHeight;
+  }
+
+  function applyTakeoverUi(active) {
+    state.termTakeover = !!active;
+    document.body.classList.toggle('takeover-active', !!active);
+    const frame = $('terminalFrame');
+    if (frame) frame.classList.toggle('takeover', !!active);
+    const btn = $('termTakeoverBtn');
+    if (btn) {
+      btn.classList.toggle('active', !!active);
+      btn.textContent = active ? 'HAND BACK TO AI' : 'TAKE OVER';
+    }
+    const dot = $('termStateDot');
+    if (dot) dot.className = `status-dot ${active ? 'amber pulse' : ''}`;
+    const lbl = $('termOwnerLabel');
+    if (lbl) lbl.textContent = active ? 'HUMAN TAKEOVER — AI PAUSED' : 'AI CONTROLLED';
+    const nb = $('navTakeoverBadge');
+    if (nb) {
+      nb.style.display = active ? '' : 'none';
+      nb.className = 'nav-badge warn';
+    }
+  }
+
+  function connectTerminalWs(slug) {
+    if (state.termWs) {
+      try { state.termWs.close(); } catch { /* ignore */ }
+      state.termWs = null;
+    }
+    state.termSlug = slug || 'global';
+    $('termPrompt').textContent = `wire:${state.termSlug} $`;
+    $('termRouteLabel').textContent = state.termSlug === 'global' ? 'global' : `d/${state.termSlug}`;
+    const pill = $('termWsPill');
+    pill.textContent = 'CONNECTING';
+    pill.className = 'pill warn';
+
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${proto}//${location.host}/api/ws/shell/${encodeURIComponent(state.termSlug)}`;
+    let ws;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch {
+      pill.textContent = 'OFFLINE';
+      pill.className = 'pill err';
+      return;
+    }
+    state.termWs = ws;
+    ws.onopen = () => {
+      pill.textContent = 'LIVE WS';
+      pill.className = 'pill up';
+      appendTermLine(`[connected] ws://${location.host}/api/ws/shell/${state.termSlug}`, 'term-line-sys');
+    };
+    ws.onclose = () => {
+      if (state.termWs === ws) {
+        pill.textContent = 'CLOSED';
+        pill.className = 'pill err';
+      }
+    };
+    ws.onerror = () => {
+      pill.textContent = 'ERROR';
+      pill.className = 'pill err';
+    };
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'state') {
+          applyTakeoverUi(!!msg.takeover);
+        } else if (msg.type === 'output') {
+          appendTermLine(String(msg.line ?? ''));
+        }
+      } catch {
+        appendTermLine(String(e.data ?? ''));
+      }
+    };
+  }
+
+  /* ── v2.0 WASM Plugins ────────────────────────────────── */
+  function renderPlugins() {
+    $('navPluginsCount').textContent = String(state.plugins.length);
+    const grid = $('pluginsGrid');
+    if (!state.plugins.length) {
+      grid.innerHTML = `<article class="bento" style="grid-column:1/-1;"><div class="empty"><strong>No WASM plugins loaded</strong>Install one with <span class="mono">wire plugin add &lt;path.wasm&gt; --name &lt;name&gt;</span> and click Reload Plugins.</div></article>`;
+      return;
+    }
+    grid.innerHTML = state.plugins.map((p) => {
+      const memMb = (Number(p.max_memory_bytes || 0) / (1024 * 1024)).toFixed(1);
+      const sizeKb = (Number(p.wasm_size_bytes || 0) / 1024).toFixed(1);
+      return `
+        <article class="bento">
+          <div class="bento-head">
+            <div style="min-width:0;">
+              <div class="bento-title" style="display:flex;align-items:center;gap:8px;">
+                <span class="status-dot ${p.enabled ? '' : 'amber'}"></span>
+                <span>${esc(p.name)}</span>
+                <span class="pill" style="font-size:9.5px;padding:1px 6px;">v${esc(p.version || '1.0.0')}</span>
+              </div>
+              <div class="bento-sub mono">${esc(p.tool_name || `wasm_${p.name}`)}</div>
+            </div>
+            <span class="pill ${p.enabled ? 'up' : 'warn'}">${p.enabled ? 'ON' : 'OFF'}</span>
+          </div>
+          <div class="bento-body" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="font-size:12.5px;color:var(--text-2);min-height:36px;">${esc(p.description || 'Sandboxed wasmi MCP plugin extension.')}</div>
+            <div class="plugin-meta-grid">
+              <div class="plugin-stat"><div class="plugin-stat-k">Fuel Cap</div><div class="plugin-stat-v">${Number(p.fuel_limit || 0).toLocaleString()}</div></div>
+              <div class="plugin-stat"><div class="plugin-stat-k">Memory</div><div class="plugin-stat-v">${memMb} MB</div></div>
+              <div class="plugin-stat"><div class="plugin-stat-k">Binary</div><div class="plugin-stat-v">${sizeKb} KB</div></div>
+            </div>
+            <div class="switch-row">
+              <span>Enable MCP tool</span>
+              <button type="button" class="switch emerald ${p.enabled ? 'on' : ''}" data-plugin-toggle="${esc(p.name)}" aria-label="Toggle plugin"></button>
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="button" class="btn btn-danger btn-sm" data-plugin-del="${esc(p.name)}">Remove</button>
+            </div>
+          </div>
+        </article>`;
+    }).join('');
+
+    grid.querySelectorAll('[data-plugin-toggle]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        try {
+          const info = await api(`/api/plugins/${encodeURIComponent(b.dataset.pluginToggle)}/toggle`, { method: 'POST' });
+          toast(`Plugin ${info.name}: ${info.enabled ? 'enabled' : 'disabled'}`);
+          await loadPlugins();
+        } catch (err) { toast(err.message, 'err'); }
+      });
+    });
+    grid.querySelectorAll('[data-plugin-del]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        try {
+          await api(`/api/plugins/${encodeURIComponent(b.dataset.pluginDel)}`, { method: 'DELETE' });
+          toast(`Removed plugin ${b.dataset.pluginDel}`, 'warn');
+          await loadPlugins();
+        } catch (err) { toast(err.message, 'err'); }
+      });
+    });
+  }
+
+  /* ── v2.0 Traces & Pure-SVG Latency Flamegraph ────────── */
+  function fmtUs(us) {
+    const n = Number(us) || 0;
+    if (n >= 1000000) return `${(n / 1000000).toFixed(2)}s`;
+    if (n >= 1000) return `${(n / 1000).toFixed(2)}ms`;
+    return `${Math.round(n)}µs`;
+  }
+
+  function renderTracesList() {
+    $('navTracesCount').textContent = String(state.traces.length);
+    $('tracesTotalPill').textContent = String(state.traces.length);
+    const list = $('tracesList');
+    if (!state.traces.length) {
+      list.innerHTML = `<div class="empty"><strong>No traces yet</strong>Tool calls record automatically into <span class="mono">~/.wire/traces/</span>.</div>`;
+      return;
+    }
+    list.innerHTML = state.traces.map((t) => {
+      const active = t.session_id === state.activeTraceId;
+      return `
+        <button type="button" class="trace-session ${active ? 'active' : ''}" data-trace-id="${esc(t.session_id)}">
+          <span class="trace-id">${esc(t.session_id)}</span>
+          <span class="trace-sub">
+            <span>${t.span_count || 0} spans · ${fmtUs(t.total_us)}</span>
+            <span style="color:${t.error_count ? 'var(--crimson)' : 'var(--emerald)'};">${t.error_count ? `${t.error_count} err` : `${t.cache_hits || 0} hit`}</span>
+          </span>
+        </button>`;
+    }).join('');
+    list.querySelectorAll('[data-trace-id]').forEach((b) => {
+      b.addEventListener('click', () => loadTraceDetail(b.dataset.traceId).catch((err) => toast(err.message, 'err')));
+    });
+  }
+
+  function renderFlamegraph() {
+    const stage = $('flameStage');
+    const spans = state.activeSpans || [];
+    const hasTrace = !!state.activeTraceId && spans.length > 0;
+    $('replayDryBtn').disabled = !hasTrace;
+    $('replayMacroBtn').disabled = !hasTrace;
+    if (!hasTrace) {
+      $('traceActiveTitle').textContent = 'Select a trace session';
+      $('traceActiveMeta').textContent = 'No spans recorded for this session';
+      stage.innerHTML = `<div class="empty"><strong>No spans available</strong>Pick a recorded session from the left list.</div>`;
+      return;
+    }
+    const totalUs = spans.reduce((sum, s) => sum + Math.max(1, Number(s.total_us) || 1), 0);
+    const totalHits = spans.filter((s) => s.cache_hit).length;
+    $('traceActiveTitle').textContent = `Session ${state.activeTraceId}`;
+    $('traceActiveMeta').textContent = `${spans.length} spans · total ${fmtUs(totalUs)} · avg ${fmtUs(totalUs / spans.length)} · ${totalHits} cache hit${totalHits === 1 ? '' : 's'}`;
+
+    const W = 820;
+    const labelW = 148;
+    const rightPad = 84;
+    const barW = W - labelW - rightPad;
+    const rowH = 28;
+    const gap = 8;
+    const topPad = 24;
+    const H = topPad + spans.length * (rowH + gap) + 16;
+    const maxSpanUs = Math.max(...spans.map((s) => Math.max(1, Number(s.total_us) || 1)), 1);
+
+    let rowsSvg = '';
+    spans.forEach((s, idx) => {
+      const y = topPad + idx * (rowH + gap);
+      const tot = Math.max(1, Number(s.total_us) || 1);
+      const auth = Math.max(0, Number(s.auth_us) || 0);
+      const guard = Math.max(0, Number(s.guard_us) || 0);
+      const exec = Math.max(0, Number(s.exec_us) || Math.max(0, tot - auth - guard));
+      const scale = Math.max(0.06, tot / maxSpanUs);
+      const segTotalW = Math.max(24, barW * scale);
+      const sumParts = Math.max(1, auth + guard + exec);
+      const wAuth = (auth / sumParts) * segTotalW;
+      const wGuard = (guard / sumParts) * segTotalW;
+      const wExec = Math.max(2, segTotalW - wAuth - wGuard);
+
+      const x0 = labelW;
+      const routeTxt = s.target_node ? `@${s.target_node}` : (s.route || 'global');
+      const execColor = s.cache_hit ? '#10B981' : (s.status !== 'ok' ? '#F43F5E' : '#FF4D00');
+      rowsSvg += `
+        <g class="flame-row" data-sidx="${idx}" style="cursor:pointer;">
+          <rect x="0" y="${y - 2}" width="${W}" height="${rowH + 4}" rx="5" fill="rgba(255,255,255,${idx % 2 === 0 ? '0.015' : '0'})"/>
+          <text x="${labelW - 10}" y="${y + 13}" fill="#F4F4F0" font-family="ui-monospace, monospace" font-size="11" font-weight="600" text-anchor="end">${esc(s.tool)}</text>
+          <text x="${labelW - 10}" y="${y + 24}" fill="#6c7382" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="end">${esc(routeTxt)}</text>
+          <rect x="${x0}" y="${y + 2}" width="${barW}" height="${rowH - 4}" rx="5" fill="rgba(255,255,255,0.03)"/>
+          ${wAuth > 0.5 ? `<rect x="${x0.toFixed(1)}" y="${y + 2}" width="${wAuth.toFixed(1)}" height="${rowH - 4}" rx="4" fill="#38BDF8"/>` : ''}
+          ${wGuard > 0.5 ? `<rect x="${(x0 + wAuth).toFixed(1)}" y="${y + 2}" width="${wGuard.toFixed(1)}" height="${rowH - 4}" rx="2" fill="#F59E0B"/>` : ''}
+          <rect x="${(x0 + wAuth + wGuard).toFixed(1)}" y="${y + 2}" width="${wExec.toFixed(1)}" height="${rowH - 4}" rx="4" fill="${execColor}"/>
+          <text x="${Math.min(W - 6, x0 + segTotalW + 8).toFixed(1)}" y="${y + 18}" fill="#d0d4dc" font-family="ui-monospace, monospace" font-size="10.5">${esc(fmtUs(tot))}${s.cache_hit ? ' Δ' : ''}</text>
+        </g>`;
+    });
+
+    const axisHtml = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+      const x = labelW + barW * f;
+      return `<line x1="${x.toFixed(1)}" y1="${topPad - 6}" x2="${x.toFixed(1)}" y2="${H - 12}" stroke="rgba(255,255,255,0.05)" stroke-dasharray="3 4"/>
+              <text x="${x.toFixed(1)}" y="14" fill="#6c7382" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="${f === 0 ? 'start' : (f === 1 ? 'end' : 'middle')}">${esc(fmtUs(maxSpanUs * f))}</text>`;
+    }).join('');
+
+    stage.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-label="Trace latency flamegraph">${axisHtml}${rowsSvg}</svg>`;
+
+    const tt = $('flameTooltip');
+    stage.querySelectorAll('.flame-row').forEach((g) => {
+      g.addEventListener('pointermove', (e) => {
+        const s = spans[Number(g.dataset.sidx)];
+        if (!s) return;
+        tt.innerHTML = `
+          <div style="color:#F4F4F0;font-weight:700;margin-bottom:5px;">#${s.seq} ${esc(s.tool)} <span style="color:${s.status === 'ok' ? '#10B981' : '#F43F5E'};">[${esc(s.status)}]</span></div>
+          <div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:#38BDF8;">Auth</span><span>${fmtUs(s.auth_us)}</span></div>
+          <div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:#F59E0B;">Guard</span><span>${fmtUs(s.guard_us)}</span></div>
+          <div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${s.cache_hit ? '#10B981' : '#FF4D00'};">Exec${s.cache_hit ? ' (Delta hit)' : ''}</span><span>${fmtUs(s.exec_us)}</span></div>
+          <div style="display:flex;justify-content:space-between;gap:16px;margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,0.08);"><span>Total</span><strong style="color:#F4F4F0;">${fmtUs(s.total_us)}</strong></div>`;
+        tt.style.left = `${Math.min(window.innerWidth - 230, e.clientX)}px`;
+        tt.style.top = `${Math.max(120, e.clientY)}px`;
+        tt.classList.add('show');
+      });
+      g.addEventListener('pointerleave', () => tt.classList.remove('show'));
+    });
+  }
+
+  async function runTraceReplay(dryRun) {
+    if (!state.activeTraceId) return;
+    try {
+      const rep = await api(`/api/traces/${encodeURIComponent(state.activeTraceId)}/replay`, {
+        method: 'POST',
+        body: JSON.stringify({ dry_run: dryRun }),
+      });
+      const wrap = $('replayReportWrap');
+      wrap.innerHTML = `
+        <div class="replay-report">
+          <div class="replay-head">
+            <span>${dryRun ? 'DRY RUN' : 'REPLAY'} · <strong>${rep.steps_ok}/${rep.steps_total}</strong> ok</span>
+            <span class="mono" style="color:var(--text-3);">orig ${fmtUs(rep.total_original_us)} → replay ${fmtUs(rep.total_replay_us)}</span>
+          </div>
+          <table>
+            <thead><tr><th>#</th><th>Tool</th><th>Route</th><th>Status</th><th class="td-right">Replay</th></tr></thead>
+            <tbody>
+              ${(rep.steps || []).map((st) => `
+                <tr>
+                  <td class="mono">${st.seq}</td>
+                  <td class="mono" style="color:var(--text);">${esc(st.tool)}</td>
+                  <td class="mono">${esc(st.route || 'global')}</td>
+                  <td><span class="pill ${st.status === 'ok' || st.status === 'dry_run' ? 'up' : 'err'}">${esc(st.status)}</span></td>
+                  <td class="td-right mono tabular">${fmtUs(st.replay_us)}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+      toast(`${dryRun ? 'Dry run' : 'Replay'} complete: ${rep.steps_ok}/${rep.steps_total} ok`);
+    } catch (err) { toast(err.message, 'err'); }
+  }
+
   /* ── Command Palette ⌘K ───────────────────────────────── */
   function cmdkItems() {
     return [
       { label: 'Go to Mission Control', hint: 'Platform', run: () => navigate('mission') },
       { label: 'Go to Repo Jails', hint: 'Platform', run: () => navigate('routes') },
       { label: 'Go to Background Tasks', hint: 'Platform', run: () => navigate('tasks') },
+      { label: 'Go to Live Terminal', hint: 'Platform', run: () => navigate('terminal') },
       { label: 'Go to Time-Travel Undo', hint: 'Platform', run: () => navigate('undo') },
+      { label: 'Go to Fleet Mesh', hint: 'v2.0', run: () => navigate('fleet') },
+      { label: 'Go to WASM Plugins', hint: 'v2.0', run: () => navigate('plugins') },
+      { label: 'Go to Traces & Flamegraph', hint: 'v2.0', run: () => navigate('traces') },
       { label: 'Go to API Keys Vault', hint: 'Security', run: () => navigate('keys') },
       { label: 'Go to Tunnels', hint: 'Security', run: () => navigate('tunnels') },
       { label: 'Go to Quick Connect', hint: 'Security', run: () => navigate('connect') },
       { label: 'Go to Push Alerts', hint: 'System', run: () => navigate('notify') },
       { label: 'Go to Doctor & Status', hint: 'System', run: () => navigate('doctor') },
+      { label: 'Generate Fleet Join Command', hint: 'Mesh', run: () => { navigate('fleet'); $('genJoinTokenBtn').click(); } },
       { label: 'Create New API Key', hint: 'Action', run: () => { navigate('keys'); $('keyLabel').focus(); } },
       { label: 'Copy Active MCP / Tunnel URL', hint: 'Action', run: () => copyText(`${activeBaseUrl()}/mcp`, 'Copied MCP URL') },
       { label: `Switch Mode to ${state.stats.guard_mode === 'guarded' ? 'Turbo' : 'Guarded'}`, hint: 'Security', run: () => setGuardMode(state.stats.guard_mode === 'guarded' ? 'turbo' : 'guarded') },
@@ -3029,54 +3886,67 @@
   }
 
   /* ── Real-Time SSE Stream ─────────────────────────────── */
+  function handleWireEvent(raw) {
+    try {
+      const msg = JSON.parse(raw);
+      const type = msg.type;
+      const payload = msg.payload || msg;
+      if (type === 'audit') {
+        prependAuditEvent(payload);
+        state.stats.total_requests = (state.stats.total_requests || 0) + 1;
+        if (payload.status !== 'ok') state.stats.error_count = (state.stats.error_count || 0) + 1;
+        renderStats();
+      } else if (type === 'pending_approval') {
+        state.approvals = [payload, ...state.approvals.filter((a) => a.id !== payload.id)];
+        renderApprovals();
+        renderStats();
+        toast(`Approval required: ${payload.tool}`, 'warn');
+      } else if (type === 'approval_resolved') {
+        state.approvals = state.approvals.filter((a) => a.id !== payload.id);
+        renderApprovals();
+        renderStats();
+      } else if (type === 'mode_changed') {
+        state.stats.guard_mode = payload.guard_mode;
+        renderStats();
+      } else if (type === 'panic_changed') {
+        state.stats.panic = !!payload.panic;
+        renderStats();
+      } else if (type === 'tunnel_status') {
+        state.tunnel = { ...state.tunnel, ...payload };
+        renderTunnel();
+        renderConnect();
+      } else if (type === 'task_started' || type === 'task_finished') {
+        loadTasks().catch(() => {});
+      } else if (type === 'task_output') {
+        const t = state.tasks.find((x) => x.id === payload.id);
+        if (t) {
+          if (!Array.isArray(t.output)) t.output = [];
+          t.output.push(payload.line);
+          if (t.output.length > 500) t.output.shift();
+          if (state.view === 'tasks' && state.openTaskLogs.has(t.id)) renderTasks();
+        }
+      } else if (type === 'undo_restored') {
+        loadUndo().catch(() => {});
+      } else if (type === 'fleet_updated') {
+        loadFleet().catch(() => {});
+      } else if (type === 'shell_takeover') {
+        if (!state.termSlug || payload.slug === state.termSlug) applyTakeoverUi(!!payload.active);
+      } else if (type === 'file_changed') {
+        loadStats().catch(() => {});
+      }
+    } catch { /* ignore heartbeat comments */ }
+  }
+
   function connectSse() {
     const es = new EventSource('/api/events');
     es.onopen = () => { state.sseConnected = true; updateLiveDots(); };
     es.onerror = () => { state.sseConnected = false; updateLiveDots(); };
-    es.onmessage = (e) => {
-      try {
-        const msg = JSON.parse(e.data);
-        const type = msg.type;
-        const payload = msg.payload || msg;
-        if (type === 'audit') {
-          prependAuditEvent(payload);
-          state.stats.total_requests = (state.stats.total_requests || 0) + 1;
-          if (payload.status !== 'ok') state.stats.error_count = (state.stats.error_count || 0) + 1;
-          renderStats();
-        } else if (type === 'pending_approval') {
-          state.approvals = [payload, ...state.approvals.filter((a) => a.id !== payload.id)];
-          renderApprovals();
-          renderStats();
-          toast(`Approval required: ${payload.tool}`, 'warn');
-        } else if (type === 'approval_resolved') {
-          state.approvals = state.approvals.filter((a) => a.id !== payload.id);
-          renderApprovals();
-          renderStats();
-        } else if (type === 'mode_changed') {
-          state.stats.guard_mode = payload.guard_mode;
-          renderStats();
-        } else if (type === 'panic_changed') {
-          state.stats.panic = !!payload.panic;
-          renderStats();
-        } else if (type === 'tunnel_status') {
-          state.tunnel = { ...state.tunnel, ...payload };
-          renderTunnel();
-          renderConnect();
-        } else if (type === 'task_started' || type === 'task_finished') {
-          loadTasks().catch(() => {});
-        } else if (type === 'task_output') {
-          const t = state.tasks.find((x) => x.id === payload.id);
-          if (t) {
-            if (!Array.isArray(t.output)) t.output = [];
-            t.output.push(payload.line);
-            if (t.output.length > 500) t.output.shift();
-            if (state.view === 'tasks' && state.openTaskLogs.has(t.id)) renderTasks();
-          }
-        } else if (type === 'undo_restored') {
-          loadUndo().catch(() => {});
-        }
-      } catch { /* ignore heartbeat comments */ }
-    };
+    es.onmessage = (e) => handleWireEvent(e.data);
+    [
+      'audit', 'pending_approval', 'approval_resolved', 'mode_changed', 'panic_changed',
+      'undo_restored', 'task_started', 'task_output', 'task_finished', 'tunnel_status',
+      'file_changed', 'fleet_updated', 'shell_takeover',
+    ].forEach((evName) => es.addEventListener(evName, (e) => handleWireEvent(e.data)));
   }
 
   /* ── Wire Event Listeners ─────────────────────────────── */
@@ -3279,6 +4149,59 @@
     b.addEventListener('click', () => copyText(b.dataset.copyCmd, `Copied: ${b.dataset.copyCmd}`));
   });
 
+  // v2.0 Fleet Mesh listeners
+  $('refreshFleetBtn').addEventListener('click', () => loadFleet().catch(() => {}));
+  $('genJoinTokenBtn').addEventListener('click', async () => {
+    try {
+      const res = await api('/api/fleet/token', { method: 'POST' });
+      $('fleetJoinCmd').textContent = res.join_command || '';
+      $('fleetJoinReveal').classList.add('show');
+      toast('Single-use join command generated (10m)');
+    } catch (err) { toast(err.message, 'err'); }
+  });
+  $('copyJoinCmdBtn').addEventListener('click', () => copyText($('fleetJoinCmd').textContent, 'Join command copied'));
+
+  // v2.0 Live Terminal listeners
+  $('termSlugSelect').addEventListener('change', (e) => connectTerminalWs(e.target.value));
+  $('termReconnectBtn').addEventListener('click', () => connectTerminalWs($('termSlugSelect').value));
+  $('termClearBtn').addEventListener('click', () => { $('termOutput').innerHTML = ''; });
+  $('termTakeoverBtn').addEventListener('click', () => {
+    const next = !state.termTakeover;
+    if (state.termWs && state.termWs.readyState === WebSocket.OPEN) {
+      state.termWs.send(JSON.stringify({ type: 'takeover', active: next }));
+    }
+    applyTakeoverUi(next);
+    toast(next ? 'Human takeover engaged — AI shell paused' : 'Control returned to AI', next ? 'warn' : 'ok');
+  });
+  $('termForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = $('termInput');
+    const line = inp.value;
+    if (!line.trim()) return;
+    appendTermLine(`$ ${line}`, 'term-line-cmd');
+    if (state.termWs && state.termWs.readyState === WebSocket.OPEN) {
+      state.termWs.send(JSON.stringify({ type: 'stdin', line }));
+    } else {
+      appendTermLine('[offline] WebSocket not connected — click Reconnect', 'term-line-err');
+    }
+    inp.value = '';
+  });
+
+  // v2.0 WASM Plugins listeners
+  $('reloadPluginsBtn').addEventListener('click', async () => {
+    try {
+      const res = await api('/api/plugins/reload', { method: 'POST' });
+      state.plugins = Array.isArray(res.plugins) ? res.plugins : [];
+      renderPlugins();
+      toast(`Reloaded ${res.reloaded || 0} WASM plugin${res.reloaded === 1 ? '' : 's'}`);
+    } catch (err) { toast(err.message, 'err'); }
+  });
+
+  // v2.0 Traces & Replay listeners
+  $('refreshTracesBtn').addEventListener('click', () => loadTraces().catch(() => {}));
+  $('replayDryBtn').addEventListener('click', () => runTraceReplay(true));
+  $('replayMacroBtn').addEventListener('click', () => runTraceReplay(false));
+
   // 1s ticker for pending approval countdowns & running task elapsed timers
   setInterval(() => {
     state.approvals.forEach((a) => {
@@ -3317,6 +4240,9 @@
     loadRecentEvents(),
     loadTunnel(),
     loadNotify(),
+    loadFleet(),
+    loadPlugins(),
+    loadTraces(),
   ]).catch(() => {}).finally(() => {
     scheduleChartRender();
     connectSse();

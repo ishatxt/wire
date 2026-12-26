@@ -2,7 +2,7 @@
 
 **wire** is an ultra-fast, lightweight, always-on Rust MCP (Model Context Protocol) device controller designed to let AI assistants safely read, search, edit, inspect git state, run commands, and manage workspaces with minimal RAM and sub-10ms latency.
 
-This repository implements **wire v0.1.0** — 100% pure Rust + a single-file offline dashboard embedded via `include_str!` with zero external CDNs, Node.js, or runtime build dependencies.
+This repository implements **wire v2.0.0 (Heavy Systems Edition)** — 100% pure Rust + a single-file offline dashboard embedded via `include_str!` with zero external CDNs, Node.js, or runtime build dependencies.
 
 ## One-Line Install
 
@@ -26,21 +26,24 @@ Download `wire-x86_64.AppImage` from GitHub Releases, `chmod +x wire-x86_64.AppI
 
 ## Architecture & Performance
 
-- **`crates/wire-core`** — Configuration (`~/.wire/config.json`, plus TOML support), canonicalizing path-traversal/symlink jails, strict secret blocking & redaction (`.env*`, `*.pem`, `*.key`, `id_rsa`, `.ssh/`, and secret environment variables), **Time-Travel Undo** snapshot store (`~/.wire/history/`), **Approve / Deny Guard** (`turbo` vs `guarded` mode with 60s auto-deny timeout), webhook validation & payload formatting (`ntfy`, Discord, Slack, generic JSON), and broadcast **EventBus** tracking total errors and the last 200 events.
+- **`crates/wire-core`** — Configuration (`~/.wire/config.json`, plus TOML support), canonicalizing path-traversal/symlink jails, strict secret blocking & redaction (`.env*`, `*.pem`, `*.key`, `id_rsa`, `.ssh/`, and secret environment variables), **BLAKE3 DeltaCache** (`DeltaResult::{Unchanged,Diff,Full}`), **Time-Travel Undo** snapshot store (`~/.wire/history/`), **Approve / Deny Guard** (`turbo` vs `guarded` mode with 60s auto-deny timeout), webhook validation & payload formatting, and broadcast **EventBus**.
 - **`crates/wire-auth`** — Pure-Rust encrypted vault (`~/.wire/vault.enc` encrypted with **AES-256-GCM** using a `0600` local master key at `~/.wire/master.key`), `wire_<32 base62>` API keys hashed with **Argon2id**, encrypted secret storage (`TUNNEL_TOKEN`, `NGROK_AUTHTOKEN`, `notify_webhook_url`), scope enforcement (`*` vs `d/<slug>`), TTL expiration, instant revocation, and global **Panic Lock**.
-- **`crates/wire-tools`** — 18 fast, structured MCP tools enforcing jail, redaction, read-only guards, approval checks, undo snapshots, and UTF-8 safe head/tail output trimming (`trim_output`, keeping first 25% + last 75%):
-  - Filesystem & search: `read_file`, `edit_file`, `write_file`, `list_dir`, `search_files`, `glob_files`
+- **`crates/wire-index`** — Sub-1ms trigram inverted index with live filesystem watching (`notify`), 256-dim `i8` quantized hybrid semantic+keyword search, and AST symbol extraction / surgical span replacement (`ast_map`, `read_symbol`, `edit_symbol`).
+- **`crates/wire-sandbox`** — Pure-Rust OS sandbox isolation per route: Linux **Landlock LSM** + `RLIMIT_AS`/`RLIMIT_CPU` (graceful fallback on older kernels), Windows **Job Objects** (`KILL_ON_JOB_CLOSE` + memory limit), and macOS process-group CPU caps.
+- **`crates/wire-mesh`** — Multi-device fleet registry with single-use constant-time join tokens, self-signed TLS identities (`~/.wire/mesh/node.{cert,key}.der`), **QUIC/0-RTT** listener (`quinn` + `rustls` on UDP `:55556`), and `@node` HTTPS MCP forwarding.
+- **`crates/wire-wasm`** — Zero-trust **`wasmi`** WebAssembly plugin host with strict fuel metering, memory limits, live enable/disable toggling, and dynamic MCP tool injection (`wasm_<name>`).
+- **`crates/wire-trace`** — Microsecond `.wiretrace` JSONL session recorder (`~/.wire/traces/`) tracking `auth_us`, `guard_us`, `exec_us`, and `cache_hit`, plus deterministic macro replay (`--dry-run` or live).
+- **`crates/wire-tools`** — 22 fast, structured MCP tools enforcing jail, sandbox, redaction, read-only guards, approval checks, undo snapshots, delta caching, and UTF-8 safe head/tail output trimming:
+  - Filesystem, delta & AST code tools: `read_file` (`session_id`/`delta_only`), `edit_file`, `write_file`, `list_dir`, `search_files` (trigram fast-path), `search_hybrid`, `glob_files`, `ast_map`, `read_symbol`, `edit_symbol`
   - Structured Git: `git_status`, `git_diff`, `git_branch`, `git_commit` (blocks `--amend`, `--force`, `-f`, `--no-verify`, and leading `-` flag-injection arguments)
-  - Execution & tasks: `run_shell` (persistent sub-5ms warm shell per route), `run_task`, `task_status`, `task_cancel`, `list_tasks`
+  - Execution & tasks: `run_shell` (persistent sub-5ms warm shell per route with WebSocket live takeover), `run_task`, `task_status`, `task_cancel`, `list_tasks`
   - Host integration: `system_stats` (`sysinfo`), `clipboard_read`, `clipboard_write` (`arboard`, headless-safe)
 - **`crates/wire-tunnel`** — Pure-Rust auto-reconnecting tunnel supervisor supporting `local`, `cloudflare-quick`, `cloudflare-named`, and `ngrok`. Detects sleep/wake wall-clock jumps (>15s), restarts with `2s → 5s → 15s` backoff, passes tokens via environment variables only, and emits live `tunnel_status` SSE updates.
-- **`crates/wire-daemon`** (`wire` binary) — Optimized with `opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `strip = true`, `panic = "abort"`, and `mimalloc` global allocator:
-  - Pre-serialized `OnceLock<Bytes>` `tools/list` cache (splices JSON-RPC `id` bytes directly without re-serializing schemas)
-  - `TCP_NODELAY` on every accepted MCP and Admin socket
-  - `tower-http` gzip/deflate compression on Admin HTTP responses (explicitly skipping `text/event-stream` SSE)
-  - 60-slot `MetricsHistory` ring buffer (5s cadence) including per-bucket `error_count` and `warm_shells_active`
-  - Push Alerts listener forwarding `PendingApproval` and `PanicChanged` events to the encrypted webhook URL
-  - Embedded **Matte Carbon Obsidian & Signal Orange (`#FF4D00`)** Mission Control dashboard (`assets/dashboard.html`) with zero external dependencies
+- **`crates/wire-daemon`** (`wire` binary) — Optimized with `opt-level = 3`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`, and `mimalloc` global allocator:
+  - Dynamic `RwLock<Option<Bytes>>` `tools/list` cache merging enabled WASM plugin schemas
+  - `TCP_NODELAY` on accepted MCP and Admin sockets, `tower-http` gzip/deflate (skipping SSE)
+  - 60-slot `MetricsHistory` ring buffer (5s cadence) plus live Index, Delta, Fleet, and Sandbox telemetry
+  - Embedded **Matte Carbon Obsidian & Signal Orange (`#FF4D00`)** Mission Control v2.0 dashboard (`assets/dashboard.html`) with **Fleet Mesh**, **Live WebSocket Terminal + Takeover**, **WASM Plugins**, and **Traces & pure-SVG Flamegraph**
 
 ## Quickstart
 
@@ -73,20 +76,26 @@ cargo build --release
 - `GET /health` — Unauthenticated liveness check (`status`, `version`, `uptime_secs`, `routes`, `guard_mode`, `panic`)
 - `POST /mcp` — Authenticated stateless global MCP JSON-RPC 2.0 endpoint
 - `POST /mcp/d/:slug` — Authenticated hard-jailed single-repo MCP endpoint
+- `POST /mcp/n/:node` — Authenticated fleet mesh proxy forwarding MCP calls to remote `@node` peers
 
 Pass your API key via `Authorization: Bearer wire_...` or `?access_token=wire_...`.
 
 ### Mission Control Admin Server (`127.0.0.1:5555`)
-- `GET /` — Embedded flagship dashboard (collapsible `248px`/`68px` sidebar, live ticker, KPI sparklines, interactive cubic-bezier Signal Orange chart, `⌘K` palette, incremental SSE audit feed, diff viewer, Push Alerts, Doctor & Status)
-- `GET /api/stats` — Live metrics, uptime, latency, `process_ram_mb`, `warm_shells_active`, `error_count`, `tunnel_state`, `public_url`, guard mode, panic state, and running tasks
-- `GET /api/metrics/history` — Last 60 telemetry buckets sampled every 5s (`timestamp`, `requests_count`, `total_requests`, `error_count`, `total_errors`, `avg_latency_ms`, `cpu_percent`, `ram_mb`, `process_ram_mb`, `active_tasks`)
+- `GET /` — Embedded flagship v2.0 dashboard (collapsible `248px`/`68px` sidebar, live ticker with Index/Delta stats, KPI sparklines, interactive cubic-bezier Signal Orange chart, `⌘K` palette, incremental SSE audit feed, Fleet Mesh, Live WebSocket Terminal with Takeover, WASM Plugins, Traces & SVG Flamegraph)
+- `GET /api/stats` — Live metrics, uptime, latency, `process_ram_mb`, `warm_shells_active`, `error_count`, `index`, `delta`, `fleet`, `sandbox`, `quic_port`, `tunnel_state`, `public_url`, guard mode, panic state, and running tasks
+- `GET /api/index/stats` — Trigram index and file watcher telemetry
+- `GET /api/ws/shell/{slug}` — WebSocket live warm-shell output stream, stdin injection, and human `takeover` toggle
+- `GET /api/fleet`, `POST /api/fleet/token`, `POST /api/fleet/join`, `DELETE /api/fleet/{node_id}` — Mesh node management and single-use join tokens
+- `GET /api/plugins`, `POST /api/plugins/reload`, `POST /api/plugins/{name}/toggle`, `DELETE /api/plugins/{name}` — Sandboxed `wasmi` plugin control
+- `GET /api/traces`, `GET /api/traces/{id}`, `POST /api/traces/{id}/replay` — Microsecond `.wiretrace` sessions and macro replay
+- `GET /api/metrics/history` — Last 60 telemetry buckets sampled every 5s
 - `GET /api/system` — Live CPU, RAM, host info, active warm shells, and top 8 processes
-- `GET /api/notify`, `POST /api/notify`, `POST /api/notify/test` — Encrypted webhook alert configuration (masked on `GET`, HTTPS or loopback HTTP enforced) and live test ping
+- `GET /api/notify`, `POST /api/notify`, `POST /api/notify/test` — Encrypted webhook alert configuration and live test ping
 - `GET /api/tasks`, `POST /api/tasks/{id}/cancel` — List and cancel background tasks
 - `GET /api/tunnel`, `POST /api/tunnel` — Inspect and reconfigure tunnel mode/domain/encrypted token
 - `GET /api/events` — Real-time Server-Sent Events (`text/event-stream`, uncompressed)
 - `GET /api/events/recent` — Recent 200 audit events
-- `GET /api/routes`, `POST /api/routes`, `PATCH /api/routes/{slug}`, `DELETE /api/routes/{slug}`
+- `GET /api/routes`, `POST /api/routes`, `PATCH /api/routes/{slug}`, `DELETE /api/routes/{slug}` — Jail CRUD including `read_only`, `sensitive_mode`, and `sandbox` toggles
 - `GET /api/keys`, `POST /api/keys`, `DELETE /api/keys/{id}`
 - `GET /api/undo`, `POST /api/undo/{id}/restore`
 - `GET /api/approvals`, `POST /api/approvals/{id}/approve`, `POST /api/approvals/{id}/deny`
@@ -108,14 +117,19 @@ Pass your API key via `Authorization: Bearer wire_...` or `?access_token=wire_..
 | `wire undo restore <snapshot_id>` | Atomically restore a file from a snapshot |
 | `wire tunnel status` | Inspect configured and live tunnel status |
 | `wire tunnel set <mode> [--token <tok>] [--domain <host>]` | Set tunnel mode and encrypt token in `vault.enc` |
-| `wire doctor` | Validate config, vault permissions, ports, binaries, and warm shell latency |
+| `wire doctor` | Validate config, vault permissions, OS sandbox, ports, binaries, and warm shell latency |
+| `wire fleet init` / `list` | Initialize QUIC/0-RTT mesh node identity or list connected peers |
+| `wire join <hub_addr> --name <name> --token <token>` | Join a remote `wire` fleet hub with a single-use token |
+| `wire plugin list` / `add` / `toggle` / `remove` | Manage sandboxed `wasmi` MCP plugins |
+| `wire trace list` | List recorded `.wiretrace` session files |
+| `wire replay <trace_id> [--dry-run] [--slug <slug>]` | Replay a recorded `.wiretrace` macro deterministically |
 | `wire service install` / `uninstall` | Install or remove OS user background service (`systemd`, `LaunchAgent`, Windows Startup) |
-| `wire start` | Start MCP, Mission Control dashboard, and tunnel supervisor |
+| `wire start` | Start MCP, QUIC mesh listener, Mission Control dashboard, and tunnel supervisor |
 | `wire status` | Ping `/health` and print status & routes |
 
 ## Releases & CI
 
-Pushing a tag matching `v*` (e.g. `git tag v0.1.0 && git push --tags`) triggers `.github/workflows/release.yml`, which builds optimized release archives for:
+Pushing a tag matching `v*` (e.g. `git tag v2.0.0 && git push --tags`) triggers `.github/workflows/release.yml`, which builds optimized release archives for:
 - Linux: `wire-linux-amd64.tar.gz` and portable `wire-x86_64.AppImage`
 - Windows: `wire-windows-amd64.zip`
 

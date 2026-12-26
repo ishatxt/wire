@@ -77,10 +77,16 @@ pub async fn run_doctor(cfg_path: &Path) -> Result<()> {
     rows.push(check_port("mcp port", mcp_port));
     rows.push(check_port("admin port", admin_port));
 
-    // 4. Optional & core binaries on PATH
+    // 4. Optional & core binaries on PATH + OS sandbox capability
     rows.push(check_binary("git", &["--version"]));
     rows.push(check_binary("cloudflared", &["--version"]));
     rows.push(check_binary("ngrok", &["version"]));
+    let sb = wire_sandbox::detect_capabilities();
+    rows.push(CheckRow {
+        name: "sandbox",
+        status: if sb.available { "PASS" } else { "WARN" },
+        detail: format!("{} ({})", sb.mechanism, sb.detail),
+    });
 
     // 5. Warm shell round-trip latency test
     let pool = WarmShellPool::new();

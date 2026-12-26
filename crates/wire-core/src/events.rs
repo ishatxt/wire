@@ -111,6 +111,19 @@ pub enum WireEvent {
         error: Option<String>,
         restarts: u32,
     },
+    FileChanged {
+        route: String,
+        path: String,
+        kind: String,
+    },
+    FleetUpdated {
+        online_count: usize,
+        total_count: usize,
+    },
+    ShellTakeover {
+        slug: String,
+        active: bool,
+    },
 }
 
 impl WireEvent {
@@ -126,6 +139,9 @@ impl WireEvent {
             WireEvent::TaskOutput { .. } => "task_output",
             WireEvent::TaskFinished { .. } => "task_finished",
             WireEvent::TunnelStatus { .. } => "tunnel_status",
+            WireEvent::FileChanged { .. } => "file_changed",
+            WireEvent::FleetUpdated { .. } => "fleet_updated",
+            WireEvent::ShellTakeover { .. } => "shell_takeover",
         }
     }
 }

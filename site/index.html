@@ -35,7 +35,7 @@
           <path d="M5 17H9.5L12 9L15.5 20L18.5 13H23" stroke="#FF4D00" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" />
         </svg>
         <span class="brand-word">wire</span>
-        <span class="brand-ver">v0.1.0</span>
+        <span class="brand-ver">v2.0.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -587,8 +587,28 @@ M  crates/wire-tools/src/shell.rs
               <dd>Encrypted vault (<code>~/.wire/vault.enc</code>), <code>wire_&lt;32 base62&gt;</code> API keys, scope isolation (<code>*</code> vs <code>d/{slug}</code>), TTLs, Panic Lock.</dd>
             </div>
             <div class="st-row">
+              <dt>wire-index</dt>
+              <dd>Sub-1ms trigram index, live filesystem watcher, int8 hybrid search embeddings, and AST symbol map/edit.</dd>
+            </div>
+            <div class="st-row">
+              <dt>wire-sandbox</dt>
+              <dd>OS-native isolation: Linux Landlock LSM + rlimits, Windows Job Objects, and macOS process-group CPU caps.</dd>
+            </div>
+            <div class="st-row">
+              <dt>wire-mesh</dt>
+              <dd>Multi-device QUIC/0-RTT &amp; HTTPS mesh fleet with single-use join tokens and <code>@node</code> forwarding.</dd>
+            </div>
+            <div class="st-row">
+              <dt>wire-wasm</dt>
+              <dd>Zero-trust <code>wasmi</code> plugin runtime with fuel metering, memory caps, and live MCP tool hot-reload.</dd>
+            </div>
+            <div class="st-row">
+              <dt>wire-trace</dt>
+              <dd>Microsecond <code>.wiretrace</code> JSONL session recorder and macro replay engine powering the SVG flamegraph.</dd>
+            </div>
+            <div class="st-row">
               <dt>wire-tools</dt>
-              <dd><code>read_file</code>, <code>edit_file</code>, <code>write_file</code>, <code>list_dir</code>, <code>search_files</code>, <code>glob_files</code>, <code>run_shell</code>, async tasks, <code>system_stats</code>, clipboard.</dd>
+              <dd>22 structured MCP tools: filesystem, delta reads, hybrid/AST code tools, warm shell, tasks, git, stats, clipboard.</dd>
             </div>
             <div class="st-row">
               <dt>wire-tunnel</dt>
@@ -596,7 +616,7 @@ M  crates/wire-tools/src/shell.rs
             </div>
             <div class="st-row">
               <dt>wire-daemon</dt>
-              <dd><code>wire</code> binary: authenticated MCP on <code>:55555</code>, loopback Mission Control on <code>127.0.0.1:5555</code>, 5s telemetry sampler.</dd>
+              <dd><code>wire</code> binary: MCP on <code>:55555</code>, QUIC mesh on <code>:55556</code>, loopback Mission Control on <code>127.0.0.1:5555</code>.</dd>
             </div>
           </dl>
         </div>

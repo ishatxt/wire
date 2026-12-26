@@ -9,6 +9,7 @@ use thiserror::Error;
 pub const DEFAULT_BIND: &str = "127.0.0.1";
 pub const DEFAULT_ADMIN_PORT: u16 = 5555;
 pub const DEFAULT_MCP_PORT: u16 = 55555;
+pub const DEFAULT_QUIC_PORT: u16 = 55556;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -98,11 +99,17 @@ pub struct TunnelConfig {
     pub domain: Option<String>,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RouteConfig {
     pub path: PathBuf,
     #[serde(default)]
     pub read_only: bool,
+    #[serde(default = "default_true")]
+    pub sandbox: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sensitive_mode: Option<SensitiveMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -133,6 +140,7 @@ pub struct WireConfig {
     pub bind: String,
     pub admin_port: u16,
     pub mcp_port: u16,
+    pub quic_port: u16,
     pub default_root: PathBuf,
     pub allow_all_partitions: bool,
     pub sensitive_mode: SensitiveMode,
@@ -151,6 +159,7 @@ impl Default for WireConfig {
             bind: DEFAULT_BIND.to_string(),
             admin_port: DEFAULT_ADMIN_PORT,
             mcp_port: DEFAULT_MCP_PORT,
+            quic_port: DEFAULT_QUIC_PORT,
             default_root,
             allow_all_partitions: false,
             sensitive_mode: SensitiveMode::Strict,
@@ -278,6 +287,7 @@ mod tests {
             RouteConfig {
                 path: dir.path().to_path_buf(),
                 read_only: true,
+                sandbox: true,
                 sensitive_mode: None,
                 description: Some("demo repo".to_string()),
             },

@@ -15,6 +15,7 @@ axum.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 clap.workspace = true
+futures-util.workspace = true
 mimalloc.workspace = true
 reqwest.workspace = true
 serde.workspace = true
@@ -26,8 +27,13 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 wire-auth = { path = "../wire-auth" }
 wire-core = { path = "../wire-core" }
+wire-index = { path = "../wire-index" }
+wire-mesh = { path = "../wire-mesh" }
+wire-sandbox = { path = "../wire-sandbox" }
 wire-tools = { path = "../wire-tools" }
+wire-trace = { path = "../wire-trace" }
 wire-tunnel = { path = "../wire-tunnel" }
+wire-wasm = { path = "../wire-wasm" }
 
 [dev-dependencies]
 tempfile.workspace = true

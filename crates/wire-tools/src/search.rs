@@ -77,6 +77,33 @@ pub async fn search_files(
     let base_dir: PathBuf = ctx.scope.base_dir().to_path_buf();
     let search_root = resolved.clone();
 
+    if !params.use_regex && params.glob.is_none() && params.query.len() >= 3 && params.path == "." {
+        if let (Some(index), Some(slug)) = (&ctx.index, ctx.scope.slug()) {
+            let hits = index.search(slug, params.query, max_results);
+            if !hits.is_empty() {
+                let mut out = String::new();
+                for h in hits {
+                    if params.case_sensitive && !h.text.contains(params.query) {
+                        continue;
+                    }
+                    if is_sensitive_path(&h.path, mode) {
+                        continue;
+                    }
+                    let redacted = redact_secrets(h.text.trim(), mode);
+                    let clipped = if redacted.len() > MAX_MATCH_LINE_BYTES {
+                        format!("{}...", truncate_utf8(&redacted, MAX_MATCH_LINE_BYTES))
+                    } else {
+                        redacted
+                    };
+                    out.push_str(&format!("{}:{}: {clipped}\n", h.path, h.line));
+                }
+                if !out.is_empty() {
+                    return Ok(out.trim_end().to_string());
+                }
+            }
+        }
+    }
+
     let (mut matches, truncated) = tokio::task::spawn_blocking(move || {
         let mut builder = WalkBuilder::new(&search_root);
         builder

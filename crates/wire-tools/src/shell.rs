@@ -5,9 +5,10 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{broadcast, Mutex as AsyncMutex};
 use uuid::Uuid;
 use wire_core::{is_sensitive_env_key, redact_secrets, SensitiveMode};
+use wire_sandbox::{apply_pre_exec_sandbox, attach_child_sandbox, SandboxConfig};
 
 pub const DEFAULT_SHELL_TIMEOUT_SECS: u64 = 30;
 pub const MAX_SHELL_TIMEOUT_SECS: u64 = 300;
@@ -55,10 +56,17 @@ struct WarmShell {
     alive: bool,
     cwd: String,
     sensitive_mode: SensitiveMode,
+    sandbox: bool,
+    output_tx: broadcast::Sender<String>,
 }
 
 impl WarmShell {
-    fn spawn(cwd: &Path, sensitive_mode: SensitiveMode) -> Result<Self, std::io::Error> {
+    fn spawn(
+        cwd: &Path,
+        sensitive_mode: SensitiveMode,
+        sandbox: bool,
+        output_tx: broadcast::Sender<String>,
+    ) -> Result<Self, std::io::Error> {
         let mut cmd = build_shell_command();
         cmd.current_dir(cwd)
             .stdin(Stdio::piped())
@@ -74,7 +82,11 @@ impl WarmShell {
             }
         }
 
+        let sandbox_cfg = SandboxConfig::for_root(cwd, sandbox);
+        let _pre_report = apply_pre_exec_sandbox(&mut cmd, &sandbox_cfg);
+
         let mut child = cmd.spawn()?;
+        let _post_report = attach_child_sandbox(&child, &sandbox_cfg);
         let stdin = child
             .stdin
             .take()
@@ -96,6 +108,8 @@ impl WarmShell {
             alive: true,
             cwd: cwd.to_string_lossy().into_owned(),
             sensitive_mode,
+            sandbox,
+            output_tx,
         })
     }
 
@@ -113,9 +127,10 @@ impl WarmShell {
                 .await
                 .map_err(|e| format!("failed to flush warm shell: {e}"))?;
 
+            let _ = self.output_tx.send(format!("$ {command}\n"));
             let (out_res, err_res) = tokio::join!(
-                read_until_sentinel(&mut self.stdout, &token),
-                read_until_sentinel(&mut self.stderr, &token),
+                read_until_sentinel(&mut self.stdout, &token, &self.output_tx),
+                read_until_sentinel(&mut self.stderr, &token, &self.output_tx),
             );
             Ok::<_, String>((out_res, err_res))
         };
@@ -160,6 +175,8 @@ impl WarmShell {
 #[derive(Default)]
 pub struct WarmShellPool {
     shells: StdMutex<HashMap<String, Arc<AsyncMutex<WarmShell>>>>,
+    streams: StdMutex<HashMap<String, broadcast::Sender<String>>>,
+    takeovers: StdMutex<HashMap<String, bool>>,
 }
 
 impl WarmShellPool {
@@ -175,6 +192,60 @@ impl WarmShellPool {
         guard.len()
     }
 
+    /// Subscribe to live stdout/stderr frames for a jail slug.
+    pub fn subscribe_output(&self, key: &str) -> broadcast::Receiver<String> {
+        self.sender_for(key).subscribe()
+    }
+
+    /// Toggle human terminal takeover for `key`. When `true`, AI `run_shell` calls pause/reject.
+    pub fn set_takeover(&self, key: &str, active: bool) {
+        let mut guard = match self.takeovers.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        guard.insert(key.to_string(), active);
+        let msg = if active {
+            "[wire] human takeover ACTIVE — AI shell commands paused\n"
+        } else {
+            "[wire] handed back to AI — shell resumed\n"
+        };
+        let _ = self.sender_for(key).send(msg.to_string());
+    }
+
+    /// Return whether a human operator currently holds takeover for `key`.
+    pub fn is_takeover(&self, key: &str) -> bool {
+        let guard = match self.takeovers.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        *guard.get(key).unwrap_or(&false)
+    }
+
+    /// Inject a raw operator command line into the warm shell stdin and stream output.
+    pub async fn inject_stdin(
+        &self,
+        key: &str,
+        cwd: &Path,
+        line: &str,
+        sensitive_mode: SensitiveMode,
+        sandbox: bool,
+    ) -> Result<ShellOutput, String> {
+        let shell_arc = self.get_or_spawn(key, cwd, sensitive_mode, sandbox)?;
+        let mut shell = shell_arc.lock().await;
+        shell.exec(line, DEFAULT_SHELL_TIMEOUT_SECS).await
+    }
+
+    fn sender_for(&self, key: &str) -> broadcast::Sender<String> {
+        let mut guard = match self.streams.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        guard
+            .entry(key.to_string())
+            .or_insert_with(|| broadcast::channel(256).0)
+            .clone()
+    }
+
     pub async fn run(
         &self,
         key: &str,
@@ -183,17 +254,42 @@ impl WarmShellPool {
         timeout_secs: Option<u64>,
         sensitive_mode: SensitiveMode,
     ) -> Result<ShellOutput, String> {
+        self.run_with_sandbox(key, cwd, command, timeout_secs, sensitive_mode, false)
+            .await
+    }
+
+    pub async fn run_with_sandbox(
+        &self,
+        key: &str,
+        cwd: &Path,
+        command: &str,
+        timeout_secs: Option<u64>,
+        sensitive_mode: SensitiveMode,
+        sandbox: bool,
+    ) -> Result<ShellOutput, String> {
+        if self.is_takeover(key) {
+            return Err(
+                "human operator has taken over this terminal; wait until control is handed back"
+                    .to_string(),
+            );
+        }
+
         let timeout = timeout_secs
             .unwrap_or(DEFAULT_SHELL_TIMEOUT_SECS)
             .clamp(1, MAX_SHELL_TIMEOUT_SECS);
         let cwd_str = cwd.to_string_lossy().into_owned();
 
-        let shell_arc = self.get_or_spawn(key, cwd, sensitive_mode)?;
+        let shell_arc = self.get_or_spawn(key, cwd, sensitive_mode, sandbox)?;
         let mut shell = shell_arc.lock().await;
 
-        if !shell.alive || shell.cwd != cwd_str || shell.sensitive_mode != sensitive_mode {
+        if !shell.alive
+            || shell.cwd != cwd_str
+            || shell.sensitive_mode != sensitive_mode
+            || shell.sandbox != sandbox
+        {
             shell.kill().await;
-            *shell = WarmShell::spawn(cwd, sensitive_mode)
+            let tx = self.sender_for(key);
+            *shell = WarmShell::spawn(cwd, sensitive_mode, sandbox, tx)
                 .map_err(|e| format!("failed to respawn warm shell: {e}"))?;
         }
 
@@ -212,6 +308,7 @@ impl WarmShellPool {
         key: &str,
         cwd: &Path,
         sensitive_mode: SensitiveMode,
+        sandbox: bool,
     ) -> Result<Arc<AsyncMutex<WarmShell>>, String> {
         {
             let guard = match self.shells.lock() {
@@ -223,7 +320,8 @@ impl WarmShellPool {
             }
         }
 
-        let shell = WarmShell::spawn(cwd, sensitive_mode)
+        let tx = self.sender_for(key);
+        let shell = WarmShell::spawn(cwd, sensitive_mode, sandbox, tx)
             .map_err(|e| format!("failed to spawn warm shell: {e}"))?;
         let arc = Arc::new(AsyncMutex::new(shell));
 
@@ -295,6 +393,7 @@ pub fn parse_sentinel_line(line: &str, token: &str) -> Option<i32> {
 async fn read_until_sentinel<R: AsyncBufReadExt + Unpin>(
     reader: &mut R,
     token: &str,
+    output_tx: &broadcast::Sender<String>,
 ) -> (String, Option<i32>, bool) {
     let mut buf = String::new();
     let mut line = String::new();
@@ -307,6 +406,7 @@ async fn read_until_sentinel<R: AsyncBufReadExt + Unpin>(
                 if let Some(code) = parse_sentinel_line(&line, token) {
                     return (buf, Some(code), false);
                 }
+                let _ = output_tx.send(line.clone());
                 buf.push_str(&line);
                 // Keep memory bounded even for runaway output before capping to final 16 KiB.
                 if buf.len() > MAX_SHELL_OUTPUT_BYTES * 4 {

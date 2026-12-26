@@ -18,6 +18,8 @@ thiserror.workspace = true
 tokio.workspace = true
 uuid.workspace = true
 wire-core = { path = "../wire-core" }
+wire-index = { path = "../wire-index" }
+wire-sandbox = { path = "../wire-sandbox" }
 
 [dev-dependencies]
 tempfile.workspace = true
