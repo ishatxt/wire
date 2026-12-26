@@ -35,7 +35,7 @@
           <path d="M5 17H9.5L12 9L15.5 20L18.5 13H23" stroke="#FF4D00" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" />
         </svg>
         <span class="brand-word">wire</span>
-        <span class="brand-ver">v0.4.0</span>
+        <span class="brand-ver">v1.0.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -700,16 +700,16 @@ M  crates/wire-tools/src/shell.rs
 
               <article class="artifact-card">
                 <div class="art-top">
-                  <span class="art-tag">STATIC / ALPINE</span>
-                  <span class="art-arch">musl</span>
+                  <span class="art-tag">INTEGRITY</span>
+                  <span class="art-arch">SHA-256</span>
                 </div>
-                <h3 class="art-name">wire-linux-musl-amd64.tar.gz</h3>
-                <p class="art-desc">Fully static musl build for Alpine, minimal containers, and headless servers.</p>
+                <h3 class="art-name">checksums.txt</h3>
+                <p class="art-desc">Verify every published Linux, AppImage, Windows, and macOS release artifact.</p>
                 <div class="art-cmd">
-                  <code>tar -xzf wire-linux-musl-amd64.tar.gz &amp;&amp; ./wire start</code>
-                  <button type="button" class="copy-btn" data-copy="tar -xzf wire-linux-musl-amd64.tar.gz && ./wire start">COPY</button>
+                  <code>sha256sum -c checksums.txt</code>
+                  <button type="button" class="copy-btn" data-copy="sha256sum -c checksums.txt">COPY</button>
                 </div>
-                <a href="https://github.com/ishan/wire/releases/latest/download/wire-linux-musl-amd64.tar.gz" class="art-link">Download musl &#8599;</a>
+                <a href="https://github.com/ishan/wire/releases/latest/download/checksums.txt" class="art-link">Download checksums.txt &#8599;</a>
               </article>
             </div>
           </div>
