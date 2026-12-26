@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -36,7 +37,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build release binary
-        run: cargo build --release --workspace --locked || cargo build --release --workspace
+        run: cargo build --release --workspace
 
       - name: Package Unix tarball
         if: matrix.archive == 'tar'

@@ -64,11 +64,9 @@ pub fn ensure_node_identity(config_dir: &Path) -> Result<NodeIdentity> {
         let key = std::fs::read(&key_path).context("read mesh key")?;
         (cert, key)
     } else {
-        let generated = generate_simple_self_signed(vec![
-            "wire.local".to_string(),
-            "localhost".to_string(),
-        ])
-        .context("generate self-signed mesh cert")?;
+        let generated =
+            generate_simple_self_signed(vec!["wire.local".to_string(), "localhost".to_string()])
+                .context("generate self-signed mesh cert")?;
         let cert = generated.cert.der().to_vec();
         let key = generated.key_pair.serialize_der();
 
@@ -98,12 +96,16 @@ pub fn start_quic_listener(
     identity: &NodeIdentity,
     local_node_name: String,
 ) -> Result<QuicHandle> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let _ = provider.clone().install_default();
 
     let cert = CertificateDer::from(identity.cert_der.clone());
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(identity.key_der.clone()));
 
-    let mut tls_cfg = rustls::ServerConfig::builder()
+    let mut tls_cfg = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .context("configure rustls protocol versions for QUIC")?
         .with_no_client_auth()
         .with_single_cert(vec![cert], key)
         .context("build rustls server config for QUIC")?;

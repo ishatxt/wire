@@ -6,6 +6,7 @@ use std::path::PathBuf;
 pub fn install_service(config_path: Option<&std::path::Path>) -> Result<()> {
     let exe = std::env::current_exe().context("failed to determine current wire binary path")?;
     let exe_str = exe.display().to_string();
+    #[cfg(not(target_os = "macos"))]
     let cfg_arg = config_path
         .map(|p| format!(" --config {}", shell_quote(&p.display().to_string())))
         .unwrap_or_default();

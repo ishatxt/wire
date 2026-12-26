@@ -244,7 +244,10 @@ impl TrigramIndex {
     pub fn documents(&self) -> Vec<(String, String)> {
         self.docs
             .iter()
-            .filter_map(|s| s.as_ref().map(|d| (d.rel_path.clone(), d.raw_content.clone())))
+            .filter_map(|s| {
+                s.as_ref()
+                    .map(|d| (d.rel_path.clone(), d.raw_content.clone()))
+            })
             .collect()
     }
 
@@ -472,12 +475,18 @@ mod tests {
         let dir = tempdir().unwrap();
         let mut body = String::new();
         for i in 0..2000 {
-            body.push_str(&format!("pub fn generated_worker_{i}() -> usize {{ {i} }}\n"));
+            body.push_str(&format!(
+                "pub fn generated_worker_{i}() -> usize {{ {i} }}\n"
+            ));
         }
         body.push_str("pub fn ultra_unique_needle_symbol() -> u32 { 42 }\n");
         let file = dir.path().join("big.rs");
         fs::write(&file, &body).unwrap();
-        fs::write(dir.path().join(".env"), "SECRET=ultra_unique_needle_symbol\n").unwrap();
+        fs::write(
+            dir.path().join(".env"),
+            "SECRET=ultra_unique_needle_symbol\n",
+        )
+        .unwrap();
 
         let mut idx = TrigramIndex::new(dir.path().to_path_buf(), SensitiveMode::Strict);
         idx.build_full();
@@ -488,7 +497,10 @@ mod tests {
         let elapsed = start.elapsed();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].path, "big.rs");
-        assert!(elapsed.as_millis() < 50, "trigram search too slow: {elapsed:?}");
+        assert!(
+            elapsed.as_millis() < 50,
+            "trigram search too slow: {elapsed:?}"
+        );
 
         // Incremental update
         fs::write(&file, "pub fn replaced_target_symbol() {}\n").unwrap();

@@ -731,7 +731,13 @@ pub async fn call_tool_detailed(
                 let snippet = redact_secrets(&h.snippet, ctx.sensitive_mode);
                 out.push_str(&format!(
                     "### {}:{}..{} (score {:.3}, bm25 {:.3}, vec {:.3})\n{}\n\n",
-                    h.path, h.start_line, h.end_line, h.score, h.bm25_score, h.vector_score, snippet
+                    h.path,
+                    h.start_line,
+                    h.end_line,
+                    h.score,
+                    h.bm25_score,
+                    h.vector_score,
+                    snippet
                 ));
             }
             Ok(ToolOutcome {
@@ -880,7 +886,9 @@ async fn collect_route_docs(ctx: &ToolContext) -> Vec<(String, String)> {
             if meta.len() > 256 * 1024 {
                 continue;
             }
-            let Ok(bytes) = std::fs::read(p) else { continue };
+            let Ok(bytes) = std::fs::read(p) else {
+                continue;
+            };
             if fs_ops::is_likely_binary(&bytes) {
                 continue;
             }

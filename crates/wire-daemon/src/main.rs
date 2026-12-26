@@ -24,9 +24,9 @@ use tokio::net::{TcpListener, TcpStream};
 use tracing_subscriber::EnvFilter;
 use wire_auth::{AuthStore, SECRET_CF_TOKEN, SECRET_NGROK_TOKEN};
 use wire_core::{
-    default_config_dir, default_config_path, is_valid_slug, load_config, save_config,
-    RouteConfig, TunnelConfig, TunnelMode, UndoStore, WireConfig, DEFAULT_ADMIN_PORT,
-    DEFAULT_BIND, DEFAULT_MCP_PORT,
+    default_config_dir, default_config_path, is_valid_slug, load_config, save_config, RouteConfig,
+    TunnelConfig, TunnelMode, UndoStore, WireConfig, DEFAULT_ADMIN_PORT, DEFAULT_BIND,
+    DEFAULT_MCP_PORT,
 };
 use wire_mesh::{ensure_node_identity, start_quic_listener};
 use wire_trace::{replay_trace, TraceRecorder};
@@ -927,16 +927,14 @@ async fn cmd_plugin(action: PluginCmd) -> Result<()> {
             let info = mgr.install(&wasm, &manifest).await?;
             println!("installed plugin {} -> tool {}", info.name, info.tool_name);
         }
-        PluginCmd::Toggle { name } => {
-            match mgr.toggle(&name).await? {
-                Some(info) => println!(
-                    "plugin {} is now {}",
-                    info.name,
-                    if info.enabled { "enabled" } else { "disabled" }
-                ),
-                None => bail!("plugin '{name}' not found"),
-            }
-        }
+        PluginCmd::Toggle { name } => match mgr.toggle(&name).await? {
+            Some(info) => println!(
+                "plugin {} is now {}",
+                info.name,
+                if info.enabled { "enabled" } else { "disabled" }
+            ),
+            None => bail!("plugin '{name}' not found"),
+        },
         PluginCmd::Remove { name } => {
             if mgr.remove(&name).await? {
                 println!("removed plugin '{name}'");
@@ -960,12 +958,7 @@ fn cmd_trace(action: TraceCmd) -> Result<()> {
             for t in traces {
                 println!(
                     "{}  spans={}  total={}us  avg={}us  hits={}  errs={}",
-                    t.session_id,
-                    t.span_count,
-                    t.total_us,
-                    t.avg_us,
-                    t.cache_hits,
-                    t.error_count
+                    t.session_id, t.span_count, t.total_us, t.avg_us, t.cache_hits, t.error_count
                 );
             }
         }

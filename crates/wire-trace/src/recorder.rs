@@ -96,8 +96,8 @@ impl TraceRecorder {
         if !path.exists() {
             return Ok(Vec::new());
         }
-        let file = std::fs::File::open(&path)
-            .with_context(|| format!("open trace {}", path.display()))?;
+        let file =
+            std::fs::File::open(&path).with_context(|| format!("open trace {}", path.display()))?;
         let reader = std::io::BufReader::new(file);
         let mut spans = Vec::new();
         for line in reader.lines() {

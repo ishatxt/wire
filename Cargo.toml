@@ -25,7 +25,6 @@ anyhow = "1"
 arboard = "3"
 argon2 = "0.5"
 axum = { version = "0.8", features = ["json", "query", "tokio", "ws"] }
-base64 = "0.22"
 blake3 = { version = "1", features = ["pure"] }
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
@@ -60,7 +59,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 wasmi = "0.40"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [profile.release]
 opt-level = 3

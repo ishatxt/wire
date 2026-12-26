@@ -128,7 +128,15 @@ async fn mcp_route_handler(
         index: Some(Arc::clone(&state.index)),
         delta: Some(Arc::clone(&state.delta)),
     };
-    handle_mcp_rpc(&state, &body, &required_scope, ctx, auth_us, bearer.as_deref()).await
+    handle_mcp_rpc(
+        &state,
+        &body,
+        &required_scope,
+        ctx,
+        auth_us,
+        bearer.as_deref(),
+    )
+    .await
 }
 
 async fn mcp_node_handler(
@@ -371,12 +379,18 @@ async fn dispatch_tool_call(
         .and_then(Value::as_str)
         .unwrap_or("default")
         .to_string();
-    let bytes_in = serde_json::to_vec(args).map(|b| b.len() as u64).unwrap_or(0);
+    let bytes_in = serde_json::to_vec(args)
+        .map(|b| b.len() as u64)
+        .unwrap_or(0);
 
     // Optional `@node` fleet target routing
     if let Some(target_node) = parse_target_arg(args.get("target").and_then(Value::as_str)) {
         let Some(peer) = state.fleet.resolve_node(&target_node).await else {
-            return rpc_error(id, -32004, &format!("fleet node '@{target_node}' not found"));
+            return rpc_error(
+                id,
+                -32004,
+                &format!("fleet node '@{target_node}' not found"),
+            );
         };
         let mut clean_args = args.clone();
         if let Some(obj) = clean_args.as_object_mut() {

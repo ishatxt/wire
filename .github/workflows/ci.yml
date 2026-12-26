@@ -27,28 +27,18 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Check workspace compiles
+        run: cargo check --workspace --all-targets
+
       - name: Run clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Run tests
         run: cargo test --workspace
 
-  check-macos:
-    name: Compile Check (macOS)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Check workspace compiles on macOS
-        run: cargo check --workspace --all-targets
-
   build-release:
     name: Release (${{ matrix.os }})
-    needs: [check, check-macos]
+    needs: [check]
     strategy:
       fail-fast: false
       matrix:

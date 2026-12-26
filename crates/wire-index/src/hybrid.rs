@@ -180,10 +180,7 @@ pub fn embed_i8_256(text: &str) -> [i8; VEC_DIM] {
         }
     }
 
-    let max_abs = acc
-        .iter()
-        .fold(0.0_f32, |m, &v| m.max(v.abs()))
-        .max(1e-6);
+    let max_abs = acc.iter().fold(0.0_f32, |m, &v| m.max(v.abs())).max(1e-6);
     let mut out = [0_i8; VEC_DIM];
     for i in 0..VEC_DIM {
         out[i] = ((acc[i] / max_abs) * 127.0).round().clamp(-127.0, 127.0) as i8;

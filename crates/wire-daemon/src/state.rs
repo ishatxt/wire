@@ -73,8 +73,7 @@ impl AppState {
         let fleet = Arc::new(FleetRegistry::new("local", local_addr));
         let plugins_dir = base_dir.join("plugins");
         let plugins = Arc::new(
-            PluginManager::new(plugins_dir)
-                .expect("failed to initialize WASM plugin engine"),
+            PluginManager::new(plugins_dir).expect("failed to initialize WASM plugin engine"),
         );
         let tracer = Arc::new(TraceRecorder::new(base_dir.join("traces")));
 

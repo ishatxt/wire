@@ -170,12 +170,12 @@ impl PluginManager {
             .with_context(|| format!("read manifest {}", manifest_src.display()))?;
         let manifest: PluginManifest = serde_json::from_str(&raw_manifest)
             .with_context(|| format!("parse manifest {}", manifest_src.display()))?;
-        let bytes = std::fs::read(wasm_src)
-            .with_context(|| format!("read wasm {}", wasm_src.display()))?;
+        let bytes =
+            std::fs::read(wasm_src).with_context(|| format!("read wasm {}", wasm_src.display()))?;
 
         // Validate module before copying.
-        let module = Module::new(&self.engine, &bytes)
-            .context("validate WASM bytecode before install")?;
+        let module =
+            Module::new(&self.engine, &bytes).context("validate WASM bytecode before install")?;
 
         let safe_name: String = manifest
             .name
@@ -287,9 +287,7 @@ impl PluginManager {
     /// - `wire_alloc(size: i32) -> i32`
     /// - `wire_call(ptr: i32, len: i32) -> i64` (high 32 bits = out ptr, low 32 bits = out len)
     pub async fn call_plugin_tool(&self, tool_name: &str, args: &Value) -> Result<Value> {
-        let plugin_name = tool_name
-            .strip_prefix("wasm_")
-            .unwrap_or(tool_name);
+        let plugin_name = tool_name.strip_prefix("wasm_").unwrap_or(tool_name);
         let (module, fuel_limit, max_mem) = {
             let map = self.plugins.read().await;
             let plugin = map
@@ -375,8 +373,8 @@ fn execute_module(
     memory
         .read(&store, out_ptr, &mut out_buf)
         .context("read JSON output from WASM memory")?;
-    let value: Value = serde_json::from_slice(&out_buf)
-        .context("WASM plugin returned invalid JSON")?;
+    let value: Value =
+        serde_json::from_slice(&out_buf).context("WASM plugin returned invalid JSON")?;
     Ok(value)
 }
 
@@ -406,32 +404,25 @@ mod tests {
         0x00, 0x61, 0x73, 0x6d, // magic "\0asm"
         0x01, 0x00, 0x00, 0x00, // version 1
         // Type section (id=1, size=12)
-        0x01, 0x0c, 0x02,
-        0x60, 0x01, 0x7f, 0x01, 0x7f, // (i32)->i32
+        0x01, 0x0c, 0x02, 0x60, 0x01, 0x7f, 0x01, 0x7f, // (i32)->i32
         0x60, 0x02, 0x7f, 0x7f, 0x01, 0x7e, // (i32,i32)->i64
         // Function section (id=3, size=3)
-        0x03, 0x03, 0x02, 0x00, 0x01,
-        // Memory section (id=5, size=3)
-        0x05, 0x03, 0x01, 0x00, 0x01,
-        // Export section (id=7, size=35)
-        0x07, 0x23, 0x03,
-        0x06, b'm', b'e', b'm', b'o', b'r', b'y', 0x02, 0x00,
-        0x0a, b'w', b'i', b'r', b'e', b'_', b'a', b'l', b'l', b'o', b'c', 0x00, 0x00,
-        0x09, b'w', b'i', b'r', b'e', b'_', b'c', b'a', b'l', b'l', 0x00, 0x01,
-        // Code section (id=10, size=19)
-        0x0a, 0x13, 0x02,
-        // func 0: wire_alloc -> i32.const 0; end
+        0x03, 0x03, 0x02, 0x00, 0x01, // Memory section (id=5, size=3)
+        0x05, 0x03, 0x01, 0x00, 0x01, // Export section (id=7, size=35)
+        0x07, 0x23, 0x03, 0x06, b'm', b'e', b'm', b'o', b'r', b'y', 0x02, 0x00, 0x0a, b'w', b'i',
+        b'r', b'e', b'_', b'a', b'l', b'l', b'o', b'c', 0x00, 0x00, 0x09, b'w', b'i', b'r', b'e',
+        b'_', b'c', b'a', b'l', b'l', 0x00, 0x01, // Code section (id=10, size=19)
+        0x0a, 0x13, 0x02, // func 0: wire_alloc -> i32.const 0; end
         0x04, 0x00, 0x41, 0x00, 0x0b,
         // func 1: wire_call -> ((ptr as u64) << 32) | (len as u64)
-        0x0c, 0x00,
-        0x20, 0x00, // local.get 0
-        0xad,       // i64.extend_i32_u
+        0x0c, 0x00, 0x20, 0x00, // local.get 0
+        0xad, // i64.extend_i32_u
         0x42, 0x20, // i64.const 32
-        0x86,       // i64.shl
+        0x86, // i64.shl
         0x20, 0x01, // local.get 1
-        0xad,       // i64.extend_i32_u
-        0x84,       // i64.or
-        0x0b,       // end
+        0xad, // i64.extend_i32_u
+        0x84, // i64.or
+        0x0b, // end
     ];
 
     #[tokio::test]
@@ -457,7 +448,10 @@ mod tests {
         assert!(mgr.has_enabled_tool("wasm_echo").await);
 
         let payload = serde_json::json!({ "hello": "wire", "n": 42 });
-        let out = mgr.call_plugin_tool("wasm_echo", &payload).await.expect("exec");
+        let out = mgr
+            .call_plugin_tool("wasm_echo", &payload)
+            .await
+            .expect("exec");
         assert_eq!(out, payload);
 
         // Fuel exhaustion enforcement

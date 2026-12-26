@@ -74,7 +74,11 @@ pub fn parse_target_arg(target: Option<&str>) -> Option<String> {
     if raw.is_empty() {
         return None;
     }
-    let normalized = raw.strip_prefix('@').unwrap_or(raw).trim().to_ascii_lowercase();
+    let normalized = raw
+        .strip_prefix('@')
+        .unwrap_or(raw)
+        .trim()
+        .to_ascii_lowercase();
     if normalized.is_empty() || normalized == "local" || normalized == "self" {
         return None;
     }
@@ -309,7 +313,10 @@ mod tests {
     #[test]
     fn parse_target_arg_strips_at_prefix_and_ignores_local() {
         assert_eq!(parse_target_arg(Some("@vps")), Some("vps".to_string()));
-        assert_eq!(parse_target_arg(Some("Desktop")), Some("desktop".to_string()));
+        assert_eq!(
+            parse_target_arg(Some("Desktop")),
+            Some("desktop".to_string())
+        );
         assert_eq!(parse_target_arg(Some("@local")), None);
         assert_eq!(parse_target_arg(Some("")), None);
         assert_eq!(parse_target_arg(None), None);
@@ -321,7 +328,10 @@ mod tests {
         let tok = reg.issue_token(300).await;
         assert!(tok.token.starts_with("wjoin_"));
         assert!(reg.consume_token(&tok.token).await);
-        assert!(!reg.consume_token(&tok.token).await, "token must be single-use");
+        assert!(
+            !reg.consume_token(&tok.token).await,
+            "token must be single-use"
+        );
 
         let node = reg
             .upsert_node(

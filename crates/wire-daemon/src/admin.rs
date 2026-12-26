@@ -22,7 +22,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_stream::wrappers::BroadcastStream;
-use tokio_stream::{Stream, StreamExt};
+use tokio_stream::Stream;
 use tower_http::compression::predicate::Predicate;
 use tower_http::compression::CompressionLayer;
 use wire_auth::{SECRET_CF_TOKEN, SECRET_NGROK_TOKEN, SECRET_WEBHOOK_URL};
@@ -420,7 +420,7 @@ async fn events_sse_handler(
     State(state): State<Arc<AppState>>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let rx = state.events.subscribe();
-    let stream = BroadcastStream::new(rx).filter_map(|res| match res {
+    let stream = tokio_stream::StreamExt::filter_map(BroadcastStream::new(rx), |res| match res {
         Ok(ev) => {
             let event_name = ev.event_name();
             serde_json::to_string(&ev)
@@ -896,7 +896,9 @@ async fn handle_ws_shell(mut socket: WebSocket, state: Arc<AppState>, slug: Stri
         "slug": slug,
         "takeover": state.shells.is_takeover(&key),
     });
-    let _ = socket.send(Message::Text(init_msg.to_string().into())).await;
+    let _ = socket
+        .send(Message::Text(init_msg.to_string().into()))
+        .await;
 
     let mut rx = state.shells.subscribe_output(&key);
     loop {
@@ -953,10 +955,7 @@ async fn fleet_list_handler(State(state): State<Arc<AppState>>) -> impl IntoResp
     Json(state.fleet.snapshot().await)
 }
 
-async fn fleet_token_handler(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-) -> Response {
+async fn fleet_token_handler(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     let admin_port = state.config.read().await.admin_port;
     if let Some(resp) = check_same_origin(&headers, admin_port) {
         return resp;
@@ -1059,7 +1058,8 @@ async fn plugins_reload_handler(
     match state.plugins.reload().await {
         Ok(count) => {
             state.invalidate_tools_cache().await;
-            Json(json!({ "reloaded": count, "plugins": state.plugins.list().await })).into_response()
+            Json(json!({ "reloaded": count, "plugins": state.plugins.list().await }))
+                .into_response()
         }
         Err(err) => (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -1186,57 +1186,63 @@ async fn traces_replay_handler(
     };
 
     let state_clone = Arc::clone(&state);
-    let report = replay_trace(&id, &spans, req.dry_run, req.slug.as_deref(), move |route, tool, args| {
-        let st = Arc::clone(&state_clone);
-        async move {
-            let cfg = st.config.read().await.clone();
-            let clean_slug = route
-                .as_deref()
-                .map(|r| r.strip_prefix("d/").unwrap_or(r))
-                .unwrap_or("global");
-            let ctx = if let Some(rc) = cfg.routes.get(clean_slug) {
-                ToolContext {
-                    scope: AccessScope::Jailed {
-                        slug: clean_slug.to_string(),
-                        root: rc.path.clone(),
-                    },
-                    sensitive_mode: rc.sensitive_mode.unwrap_or(cfg.sensitive_mode),
-                    read_only: rc.read_only,
-                    sandbox: rc.sandbox,
-                    route_label: format!("d/{clean_slug}"),
-                    undo: Some(Arc::clone(&st.undo)),
-                    guard: Some(Arc::clone(&st.guard)),
-                    shells: Some(Arc::clone(&st.shells)),
-                    tasks: Some(Arc::clone(&st.tasks)),
-                    system: Some(st.system.clone()),
-                    index: Some(Arc::clone(&st.index)),
-                    delta: Some(Arc::clone(&st.delta)),
-                }
-            } else {
-                ToolContext {
-                    scope: AccessScope::Global {
-                        root: cfg.default_root,
-                        allow_all_partitions: cfg.allow_all_partitions,
-                    },
-                    sensitive_mode: cfg.sensitive_mode,
-                    read_only: false,
-                    sandbox: true,
-                    route_label: "global".to_string(),
-                    undo: Some(Arc::clone(&st.undo)),
-                    guard: Some(Arc::clone(&st.guard)),
-                    shells: Some(Arc::clone(&st.shells)),
-                    tasks: Some(Arc::clone(&st.tasks)),
-                    system: Some(st.system.clone()),
-                    index: Some(Arc::clone(&st.index)),
-                    delta: Some(Arc::clone(&st.delta)),
-                }
-            };
-            call_tool_detailed(&ctx, &tool, &args)
-                .await
-                .map(|_| ())
-                .map_err(|e| e.to_string())
-        }
-    })
+    let report = replay_trace(
+        &id,
+        &spans,
+        req.dry_run,
+        req.slug.as_deref(),
+        move |route, tool, args| {
+            let st = Arc::clone(&state_clone);
+            async move {
+                let cfg = st.config.read().await.clone();
+                let clean_slug = route
+                    .as_deref()
+                    .map(|r| r.strip_prefix("d/").unwrap_or(r))
+                    .unwrap_or("global");
+                let ctx = if let Some(rc) = cfg.routes.get(clean_slug) {
+                    ToolContext {
+                        scope: AccessScope::Jailed {
+                            slug: clean_slug.to_string(),
+                            root: rc.path.clone(),
+                        },
+                        sensitive_mode: rc.sensitive_mode.unwrap_or(cfg.sensitive_mode),
+                        read_only: rc.read_only,
+                        sandbox: rc.sandbox,
+                        route_label: format!("d/{clean_slug}"),
+                        undo: Some(Arc::clone(&st.undo)),
+                        guard: Some(Arc::clone(&st.guard)),
+                        shells: Some(Arc::clone(&st.shells)),
+                        tasks: Some(Arc::clone(&st.tasks)),
+                        system: Some(st.system.clone()),
+                        index: Some(Arc::clone(&st.index)),
+                        delta: Some(Arc::clone(&st.delta)),
+                    }
+                } else {
+                    ToolContext {
+                        scope: AccessScope::Global {
+                            root: cfg.default_root,
+                            allow_all_partitions: cfg.allow_all_partitions,
+                        },
+                        sensitive_mode: cfg.sensitive_mode,
+                        read_only: false,
+                        sandbox: true,
+                        route_label: "global".to_string(),
+                        undo: Some(Arc::clone(&st.undo)),
+                        guard: Some(Arc::clone(&st.guard)),
+                        shells: Some(Arc::clone(&st.shells)),
+                        tasks: Some(Arc::clone(&st.tasks)),
+                        system: Some(st.system.clone()),
+                        index: Some(Arc::clone(&st.index)),
+                        delta: Some(Arc::clone(&st.delta)),
+                    }
+                };
+                call_tool_detailed(&ctx, &tool, &args)
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            }
+        },
+    )
     .await;
 
     Json(report).into_response()

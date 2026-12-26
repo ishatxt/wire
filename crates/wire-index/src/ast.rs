@@ -109,7 +109,10 @@ pub fn replace_symbol_body(
 ) -> Result<(SymbolEntry, String), String> {
     let symbols = extract_symbols(path, content);
     let Some(sym) = symbols.into_iter().find(|s| s.name == symbol_name) else {
-        return Err(format!("symbol '{symbol_name}' not found in {}", path.display()));
+        return Err(format!(
+            "symbol '{symbol_name}' not found in {}",
+            path.display()
+        ));
     };
 
     let trailing_nl = content.ends_with('\n');
@@ -437,14 +440,23 @@ impl Server {
 "#;
         let path = Path::new("server.rs");
         let syms = extract_symbols(path, code);
-        assert!(syms.iter().any(|s| s.kind == SymbolKind::Struct && s.name == "Server"));
-        assert!(syms.iter().any(|s| s.kind == SymbolKind::Fn && s.name == "start"));
+        assert!(syms
+            .iter()
+            .any(|s| s.kind == SymbolKind::Struct && s.name == "Server"));
+        assert!(syms
+            .iter()
+            .any(|s| s.kind == SymbolKind::Fn && s.name == "start"));
 
         let (_sym, span) = read_symbol_span(path, code, "start").unwrap();
         assert!(span.contains("pub fn start"));
 
-        let (_sym, updated) =
-            replace_symbol_body(path, code, "start", "    pub fn start(&self) -> u16 {\n        8080\n    }").unwrap();
+        let (_sym, updated) = replace_symbol_body(
+            path,
+            code,
+            "start",
+            "    pub fn start(&self) -> u16 {\n        8080\n    }",
+        )
+        .unwrap();
         assert!(updated.contains("8080"));
         assert!(updated.contains("pub struct Server"));
     }
@@ -459,7 +471,11 @@ impl Server {
 
         let ts = "export interface Config {\n  port: number;\n}\nexport async function boot(c: Config) {\n  return c.port;\n}\n";
         let ts_syms = extract_symbols(Path::new("main.ts"), ts);
-        assert!(ts_syms.iter().any(|s| s.kind == SymbolKind::Interface && s.name == "Config"));
-        assert!(ts_syms.iter().any(|s| s.kind == SymbolKind::Fn && s.name == "boot"));
+        assert!(ts_syms
+            .iter()
+            .any(|s| s.kind == SymbolKind::Interface && s.name == "Config"));
+        assert!(ts_syms
+            .iter()
+            .any(|s| s.kind == SymbolKind::Fn && s.name == "boot"));
     }
 }
