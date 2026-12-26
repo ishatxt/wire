@@ -109,6 +109,24 @@ pub struct RouteConfig {
     pub description: Option<String>,
 }
 
+/// Non-secret notification preferences stored in `config.json`.
+/// The webhook URL itself lives encrypted in `wire-auth`'s AES-256-GCM `vault.enc`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct NotifyConfig {
+    pub notify_on_approval: bool,
+    pub notify_on_panic: bool,
+}
+
+impl Default for NotifyConfig {
+    fn default() -> Self {
+        Self {
+            notify_on_approval: true,
+            notify_on_panic: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct WireConfig {
@@ -120,6 +138,7 @@ pub struct WireConfig {
     pub sensitive_mode: SensitiveMode,
     pub guard_mode: GuardMode,
     pub tunnel: TunnelConfig,
+    pub notify: NotifyConfig,
     pub routes: BTreeMap<String, RouteConfig>,
 }
 
@@ -137,6 +156,7 @@ impl Default for WireConfig {
             sensitive_mode: SensitiveMode::Strict,
             guard_mode: GuardMode::Turbo,
             tunnel: TunnelConfig::default(),
+            notify: NotifyConfig::default(),
             routes: BTreeMap::new(),
         }
     }

@@ -19,15 +19,36 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
-use wire_auth::{SECRET_CF_TOKEN, SECRET_NGROK_TOKEN};
+use tower_http::compression::predicate::Predicate;
+use tower_http::compression::CompressionLayer;
+use wire_auth::{SECRET_CF_TOKEN, SECRET_NGROK_TOKEN, SECRET_WEBHOOK_URL};
 use wire_core::{
-    is_valid_slug, save_config, GuardMode, RouteConfig, SensitiveMode, TunnelConfig, TunnelMode,
-    WireEvent,
+    is_valid_slug, mask_webhook_url, save_config, validate_webhook_url, GuardMode, RouteConfig,
+    SensitiveMode, TunnelConfig, TunnelMode, WireEvent,
 };
 
 const DASHBOARD_HTML: &str = include_str!("../assets/dashboard.html");
 
+#[derive(Clone, Copy)]
+struct SkipSsePredicate;
+
+impl Predicate for SkipSsePredicate {
+    fn should_compress<B>(&self, response: &axum::http::Response<B>) -> bool {
+        let ct = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        !ct.starts_with("text/event-stream")
+    }
+}
+
 pub fn build_admin_router(state: Arc<AppState>) -> Router {
+    let compression = CompressionLayer::new()
+        .gzip(true)
+        .deflate(true)
+        .compress_when(SkipSsePredicate);
+
     Router::new()
         .route("/", get(dashboard_handler))
         .route("/api/stats", get(stats_handler))
@@ -36,6 +57,8 @@ pub fn build_admin_router(state: Arc<AppState>) -> Router {
         .route("/api/tasks", get(tasks_list_handler))
         .route("/api/tasks/{id}/cancel", post(tasks_cancel_handler))
         .route("/api/tunnel", get(tunnel_get_handler).post(tunnel_set_handler))
+        .route("/api/notify", get(notify_get_handler).post(notify_set_handler))
+        .route("/api/notify/test", post(notify_test_handler))
         .route("/api/events", get(events_sse_handler))
         .route("/api/events/recent", get(events_recent_handler))
         .route("/api/routes", get(routes_list_handler).post(routes_add_handler))
@@ -52,6 +75,7 @@ pub fn build_admin_router(state: Arc<AppState>) -> Router {
         .route("/api/approvals/{id}/deny", post(approvals_deny_handler))
         .route("/api/mode", post(mode_handler))
         .route("/api/panic", post(panic_handler))
+        .layer(compression)
         .with_state(state)
 }
 
@@ -92,6 +116,7 @@ async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse 
     let process_ram_mb = state.system.process_ram_mb();
     let tunnel_state = tunnel.state.as_str().to_string();
     let public_url = tunnel.public_url.clone();
+    let active_shells = state.shells.active_count();
     Json(json!({
         "name": "wire",
         "version": env!("CARGO_PKG_VERSION"),
@@ -104,8 +129,10 @@ async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse 
         "snapshots_count": state.undo.count_snapshots(),
         "pending_approvals": pending_count,
         "running_tasks": running_tasks,
-        "active_shells": state.shells.active_count(),
+        "active_shells": active_shells,
+        "warm_shells_active": active_shells,
         "total_requests": state.events.total_requests(),
+        "error_count": state.events.total_errors(),
         "avg_latency_ms": state.events.avg_latency_ms(),
         "process_ram_mb": process_ram_mb,
         "sensitive_mode": cfg.sensitive_mode,
@@ -158,6 +185,130 @@ async fn tasks_cancel_handler(
 
 async fn tunnel_get_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     Json(state.tunnel.status().await)
+}
+
+async fn notify_get_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let cfg = state.config.read().await;
+    let url = state.auth.get_secret(SECRET_WEBHOOK_URL);
+    Json(json!({
+        "configured": url.is_some(),
+        "webhook_masked": url.as_deref().map(mask_webhook_url),
+        "notify_on_approval": cfg.notify.notify_on_approval,
+        "notify_on_panic": cfg.notify.notify_on_panic,
+    }))
+}
+
+#[derive(Deserialize)]
+struct SetNotifyReq {
+    #[serde(default)]
+    webhook_url: Option<String>,
+    #[serde(default)]
+    clear_webhook: bool,
+    #[serde(default)]
+    notify_on_approval: Option<bool>,
+    #[serde(default)]
+    notify_on_panic: Option<bool>,
+}
+
+async fn notify_set_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<SetNotifyReq>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+
+    if req.clear_webhook {
+        if let Err(err) = state.auth.delete_secret(SECRET_WEBHOOK_URL) {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": err.to_string() })),
+            )
+                .into_response();
+        }
+    } else if let Some(raw) = req.webhook_url.as_deref().map(str::trim) {
+        if !raw.is_empty() {
+            match validate_webhook_url(raw) {
+                Ok(valid) => {
+                    if let Err(err) = state.auth.set_secret(SECRET_WEBHOOK_URL, &valid) {
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(json!({ "error": err.to_string() })),
+                        )
+                            .into_response();
+                    }
+                }
+                Err(err) => {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({ "error": err })),
+                    )
+                        .into_response();
+                }
+            }
+        }
+    }
+
+    let (notify_on_approval, notify_on_panic) = {
+        let mut cfg = state.config.write().await;
+        if let Some(v) = req.notify_on_approval {
+            cfg.notify.notify_on_approval = v;
+        }
+        if let Some(v) = req.notify_on_panic {
+            cfg.notify.notify_on_panic = v;
+        }
+        let _ = save_config(&state.config_path, &cfg);
+        (cfg.notify.notify_on_approval, cfg.notify.notify_on_panic)
+    };
+
+    let url = state.auth.get_secret(SECRET_WEBHOOK_URL);
+    Json(json!({
+        "configured": url.is_some(),
+        "webhook_masked": url.as_deref().map(mask_webhook_url),
+        "notify_on_approval": notify_on_approval,
+        "notify_on_panic": notify_on_panic,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize, Default)]
+struct TestNotifyReq {
+    #[serde(default)]
+    webhook_url: Option<String>,
+}
+
+async fn notify_test_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Option<Json<TestNotifyReq>>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+
+    let override_url = body
+        .and_then(|Json(b)| b.webhook_url)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let Some(target_url) = override_url.or_else(|| state.auth.get_secret(SECRET_WEBHOOK_URL)) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "no webhook URL configured yet" })),
+        )
+            .into_response();
+    };
+
+    match state.notifier.send_test(&target_url).await {
+        Ok(kind) => Json(json!({ "ok": true, "provider": kind })).into_response(),
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "error": err })),
+        )
+            .into_response(),
+    }
 }
 
 #[derive(Deserialize)]
@@ -666,7 +817,7 @@ mod tests {
         );
         let undo = Arc::new(UndoStore::new(dir.path().join("history")));
         let state = Arc::new(AppState::new(cfg, dir.path().join("config.json"), auth, undo));
-        state.metrics.record_sample(12, 2.3, 14.5, 4096.0, 4.9, 1);
+        state.metrics.record_sample(12, 2, 2.3, 14.5, 4096.0, 4.9, 1);
 
         let app = build_admin_router(Arc::clone(&state));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -691,6 +842,7 @@ mod tests {
         let buckets = parsed.get("buckets").and_then(Value::as_array).unwrap();
         assert_eq!(buckets.len(), 1);
         assert_eq!(buckets[0]["requests_count"], 12);
+        assert_eq!(buckets[0]["error_count"], 2);
         assert_eq!(buckets[0]["active_tasks"], 1);
         assert_eq!(parsed["max_buckets"], MAX_METRICS_BUCKETS);
     }

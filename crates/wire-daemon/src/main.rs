@@ -1,12 +1,16 @@
 mod admin;
+mod doctor;
 mod metrics;
+mod notifier;
 mod server;
+mod service;
 mod state;
 
 use admin::build_admin_router;
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use metrics::METRICS_SAMPLE_INTERVAL_SECS;
+use notifier::spawn_notify_listener;
 use serde_json::Value;
 use server::build_mcp_router;
 use state::AppState;
@@ -77,10 +81,25 @@ enum Commands {
         #[command(subcommand)]
         action: TunnelCmd,
     },
+    /// Install or remove OS background daemon service
+    Service {
+        #[command(subcommand)]
+        action: ServiceCmd,
+    },
+    /// Run local diagnostics (config, vault key, ports, binaries, warm shell latency)
+    Doctor,
     /// Start MCP server, Mission Control dashboard, and tunnel supervisor
     Start,
     /// Ping /health and print uptime, version, and registered routes
     Status,
+}
+
+#[derive(Subcommand)]
+enum ServiceCmd {
+    /// Install auto-starting user daemon service (systemd / LaunchAgent / Windows Startup)
+    Install,
+    /// Remove the installed user daemon service
+    Uninstall,
 }
 
 #[derive(Subcommand)]
@@ -168,6 +187,11 @@ async fn main() -> Result<()> {
         Commands::Key { action } => cmd_key(action),
         Commands::Undo { action } => cmd_undo(action),
         Commands::Tunnel { action } => cmd_tunnel(&cfg_path, action).await,
+        Commands::Service { action } => match action {
+            ServiceCmd::Install => service::install_service(cli.config.as_deref()),
+            ServiceCmd::Uninstall => service::uninstall_service(),
+        },
+        Commands::Doctor => doctor::run_doctor(&cfg_path).await,
         Commands::Start => cmd_start(&cfg_path).await,
         Commands::Status => cmd_status(&cfg_path).await,
     }
@@ -464,8 +488,13 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
     let (shutdown_tx, mut rx_mcp) = tokio::sync::watch::channel(false);
     let mut rx_admin = shutdown_tx.subscribe();
     let rx_metrics = shutdown_tx.subscribe();
+    let rx_notify = shutdown_tx.subscribe();
 
     let metrics_task = spawn_metrics_sampler(Arc::clone(&state), rx_metrics);
+    let notify_task = spawn_notify_listener(Arc::clone(&state), rx_notify);
+
+    let mcp_listener = NoDelayListener(mcp_listener);
+    let admin_listener = NoDelayListener(admin_listener);
 
     let mcp_task = tokio::spawn(async move {
         axum::serve(mcp_listener, mcp_app)
@@ -499,10 +528,38 @@ async fn cmd_start(cfg_path: &Path) -> Result<()> {
 
     let (mcp_res, admin_res) = tokio::join!(mcp_task, admin_task);
     let _ = metrics_task.await;
+    let _ = notify_task.await;
     mcp_res.context("MCP server task panicked")??;
     admin_res.context("Admin server task panicked")??;
 
     Ok(())
+}
+
+/// Thin `axum::serve::Listener` wrapper that enables `TCP_NODELAY` on every accepted socket.
+struct NoDelayListener(TcpListener);
+
+impl axum::serve::Listener for NoDelayListener {
+    type Io = TcpStream;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        loop {
+            match self.0.accept().await {
+                Ok((stream, addr)) => {
+                    let _ = stream.set_nodelay(true);
+                    return (stream, addr);
+                }
+                Err(err) => {
+                    tracing::warn!("accept error: {err}");
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+            }
+        }
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.0.local_addr()
+    }
 }
 
 fn spawn_metrics_sampler(
@@ -519,6 +576,7 @@ fn spawn_metrics_sampler(
                     let active_tasks = state.tasks.running_count().await;
                     state.metrics.record_sample(
                         state.events.total_requests(),
+                        state.events.total_errors(),
                         state.events.avg_latency_ms(),
                         cpu_pct,
                         sys_ram_mb,

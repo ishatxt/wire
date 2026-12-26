@@ -58,11 +58,59 @@ jobs:
           New-Item -ItemType Directory -Path dist -Force | Out-Null
           Compress-Archive -Path "target/release/${{ matrix.binary }}" -DestinationPath "dist/${{ matrix.asset }}" -Force
 
+      - name: Package Linux AppImage
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          mkdir -p AppDir/usr/bin dist
+          cp "target/release/${{ matrix.binary }}" AppDir/usr/bin/wire
+          chmod +x AppDir/usr/bin/wire
+
+          cat << 'EOF' > AppDir/AppRun
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/wire" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+
+          cat << 'EOF' > AppDir/wire.desktop
+          [Desktop Entry]
+          Type=Application
+          Name=wire
+          Comment=Ultra-fast Rust MCP device controller
+          Exec=wire
+          Icon=wire
+          Categories=Development;Utility;
+          Terminal=true
+          EOF
+
+          cat << 'EOF' > AppDir/wire.svg
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+            <rect width="256" height="256" rx="48" fill="#07080A"/>
+            <rect x="20" y="20" width="216" height="216" rx="36" fill="#0E1014" stroke="#262A34" stroke-width="6"/>
+            <path d="M56 76h30l24 84 18-56 18 56 24-84h30l-38 112h-26l-18-50-18 50H94L56 76z" fill="#F4F4F0"/>
+            <circle cx="128" cy="56" r="10" fill="#FF4D00"/>
+          </svg>
+          EOF
+
+          curl -fsSL "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" -o appimagetool.AppImage
+          chmod +x appimagetool.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool.AppImage AppDir "dist/wire-x86_64.AppImage"
+          rm -rf AppDir appimagetool.AppImage
+
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+      - name: Upload Linux AppImage artifact
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wire-x86_64.AppImage
+          path: dist/wire-x86_64.AppImage
           if-no-files-found: error
 
   publish:
@@ -89,6 +137,7 @@ jobs:
           generate_release_notes: true
           files: |
             release-assets/wire-linux-amd64.tar.gz
+            release-assets/wire-x86_64.AppImage
             release-assets/wire-windows-amd64.zip
             release-assets/wire-macos-arm64.tar.gz
             release-assets/checksums.txt

@@ -2,15 +2,15 @@
 .SYNOPSIS
     Installs or updates wire on Windows from the latest GitHub Release.
 .EXAMPLE
-    irm https://raw.githubusercontent.com/<OWNER>/wire/main/install.ps1 | iex
+    irm https://raw.githubusercontent.com/ishan/wire/main/install.ps1 | iex
 .EXAMPLE
-    $env:WIRE_REPO = "owner/wire"; .\install.ps1
+    $env:WIRE_REPO = "ishan/wire"; .\install.ps1
 #>
 [CmdletBinding()]
 param(
     [switch]$Update,
     [switch]$Uninstall,
-    [string]$Repo = $(if ($env:WIRE_REPO) { $env:WIRE_REPO } else { "<OWNER>/wire" }),
+    [string]$Repo = $(if ($env:WIRE_REPO) { $env:WIRE_REPO } else { "ishan/wire" }),
     [string]$InstallDir = $(if ($env:WIRE_INSTALL_DIR) { $env:WIRE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "wire\bin" })
 )
 
@@ -18,13 +18,13 @@ $ErrorActionPreference = "Stop"
 
 function Write-Banner {
     Write-Host ""
-    Write-Host "  ◈ wire " -ForegroundColor Magenta -NoNewline
+    Write-Host "  ◈ wire " -ForegroundColor DarkYellow -NoNewline
     Write-Host "— ultra-fast MCP device controller" -ForegroundColor DarkGray
     Write-Host "  ────────────────────────────────────────────" -ForegroundColor DarkGray
 }
 
 function Write-Step([string]$Msg) {
-    Write-Host "  ▸ " -ForegroundColor Magenta -NoNewline
+    Write-Host "  ▸ " -ForegroundColor DarkYellow -NoNewline
     Write-Host $Msg
 }
 
@@ -56,7 +56,7 @@ if ($Uninstall) {
 }
 
 if ($Repo -like "*<OWNER>*") {
-    Write-WarnLine "Placeholder repository '$Repo' detected. Set `$env:WIRE_REPO = 'owner/wire' to download a published release."
+    Write-WarnLine "Placeholder repository '$Repo' detected. Set `$env:WIRE_REPO = 'ishan/wire' to download a published release."
     throw "Aborted before download."
 }
 
@@ -132,7 +132,7 @@ try {
 
     Write-Host ""
     Write-Host "  Next steps:" -ForegroundColor White
-    Write-Host "    wire init; wire start" -ForegroundColor Magenta
+    Write-Host "    wire init; wire start" -ForegroundColor DarkYellow
     Write-Host ""
 }
 finally {

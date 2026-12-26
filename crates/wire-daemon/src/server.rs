@@ -239,6 +239,23 @@ async fn handle_mcp_rpc(
     let id = id_opt.unwrap_or(Value::Null);
     let params = body.get("params").unwrap_or(&Value::Null);
 
+    if method == "tools/list" {
+        let id_bytes = serde_json::to_vec(&id).unwrap_or_else(|_| b"null".to_vec());
+        let result_bytes = state.cached_tools_bytes(ctx.read_only);
+        let mut buf = Vec::with_capacity(32 + id_bytes.len() + result_bytes.len());
+        buf.extend_from_slice(br#"{"jsonrpc":"2.0","id":"#);
+        buf.extend_from_slice(&id_bytes);
+        buf.extend_from_slice(br#","result":"#);
+        buf.extend_from_slice(result_bytes);
+        buf.push(b'}');
+        return (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            axum::body::Bytes::from(buf),
+        )
+            .into_response();
+    }
+
     let payload = match method {
         "initialize" => {
             let guard_mode = state.guard.mode().await;
@@ -267,11 +284,6 @@ async fn handle_mcp_rpc(
             "jsonrpc": "2.0",
             "id": id,
             "result": {}
-        }),
-        "tools/list" => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": state.cached_tools(ctx.read_only),
         }),
         "tools/call" => dispatch_tool_call(state, id, params, route_label, &ctx).await,
         other => rpc_error(id, -32601, &format!("method not found: {other}")),

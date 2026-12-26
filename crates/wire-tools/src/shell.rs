@@ -26,14 +26,22 @@ impl ShellOutput {
         let mut out = format!("exit_code: {}", self.exit_code);
         if !self.stdout.is_empty() {
             out.push_str("\n--- stdout ---\n");
-            out.push_str(self.stdout.trim_end_matches('\n'));
+            let trimmed = crate::trim::trim_output(
+                self.stdout.trim_end_matches('\n'),
+                MAX_SHELL_OUTPUT_BYTES,
+            );
+            out.push_str(&trimmed);
         }
         if !self.stderr.is_empty() {
             out.push_str("\n--- stderr ---\n");
-            out.push_str(self.stderr.trim_end_matches('\n'));
+            let trimmed = crate::trim::trim_output(
+                self.stderr.trim_end_matches('\n'),
+                MAX_SHELL_OUTPUT_BYTES,
+            );
+            out.push_str(&trimmed);
         }
         if self.truncated {
-            out.push_str("\n... [output capped to last 16 KiB]");
+            out.push_str("\n... [output capped to 16 KiB]");
         }
         out
     }

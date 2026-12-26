@@ -3,12 +3,12 @@ set -eu
 
 # wire installer for Linux & macOS
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/<OWNER>/wire/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/ishan/wire/main/install.sh | sh
 #   sh install.sh --update
 #   sh install.sh --uninstall
 # Override repository with WIRE_REPO="owner/repo"
 
-REPO="${WIRE_REPO:-<OWNER>/wire}"
+REPO="${WIRE_REPO:-ishan/wire}"
 BIN_NAME="wire"
 ACTION="install"
 
@@ -30,21 +30,21 @@ for arg in "$@"; do
   esac
 done
 
-# Obsidian / electric violet ANSI styling when attached to a TTY
+# Obsidian / Signal Orange (#FF4D00) ANSI styling when attached to a TTY
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   C_RESET="$(printf '\033[0m')"
   C_BOLD="$(printf '\033[1m')"
-  C_VIOLET="$(printf '\033[38;2;168;85;247m')"
-  C_LAVENDER="$(printf '\033[38;2;192;132;252m')"
+  C_ORANGE="$(printf '\033[38;2;255;77;0m')"
+  C_BONE="$(printf '\033[38;2;244;244;240m')"
   C_DIM="$(printf '\033[38;2;138;143;158m')"
-  C_EMERALD="$(printf '\033[38;2;52;211;153m')"
-  C_AMBER="$(printf '\033[38;2;251;191;36m')"
-  C_RED="$(printf '\033[38;2;248;113;113m')"
+  C_EMERALD="$(printf '\033[38;2;16;185;129m')"
+  C_AMBER="$(printf '\033[38;2;245;158;11m')"
+  C_RED="$(printf '\033[38;2;244;63;94m')"
 else
   C_RESET=""
   C_BOLD=""
-  C_VIOLET=""
-  C_LAVENDER=""
+  C_ORANGE=""
+  C_BONE=""
   C_DIM=""
   C_EMERALD=""
   C_AMBER=""
@@ -53,12 +53,12 @@ fi
 
 banner() {
   printf "\n"
-  printf "%s%s  ◈ wire%s %s— ultra-fast MCP device controller%s\n" "$C_BOLD" "$C_VIOLET" "$C_RESET" "$C_DIM" "$C_RESET"
+  printf "%s%s  ◈ wire%s %s— ultra-fast MCP device controller%s\n" "$C_BOLD" "$C_ORANGE" "$C_RESET" "$C_DIM" "$C_RESET"
   printf "%s  ────────────────────────────────────────────%s\n" "$C_DIM" "$C_RESET"
 }
 
 info() {
-  printf "  %s▸%s %s\n" "$C_LAVENDER" "$C_RESET" "$1"
+  printf "  %s▸%s %s\n" "$C_ORANGE" "$C_RESET" "$1"
 }
 
 ok() {
@@ -110,7 +110,7 @@ fi
 
 case "$REPO" in
   *"<OWNER>"*)
-    warn "Placeholder repository '${REPO}' detected. Set WIRE_REPO=owner/wire to download a published release."
+    warn "Placeholder repository '${REPO}' detected. Set WIRE_REPO=ishan/wire to download a published release."
     die "Aborted before download."
     ;;
 esac
@@ -204,9 +204,9 @@ case ":${PATH}:" in
   *)
     printf "\n"
     warn "${INSTALL_DIR} is not on your PATH yet."
-    printf "    %sexport PATH=\"%s:\$PATH\"%s\n" "$C_LAVENDER" "$INSTALL_DIR" "$C_RESET"
+    printf "    %sexport PATH=\"%s:\$PATH\"%s\n" "$C_ORANGE" "$INSTALL_DIR" "$C_RESET"
     ;;
 esac
 
 printf "\n  %sNext steps:%s\n" "$C_BOLD" "$C_RESET"
-printf "    %swire init && wire start%s\n\n" "$C_VIOLET" "$C_RESET"
+printf "    %swire init && wire start%s\n\n" "$C_ORANGE" "$C_RESET"

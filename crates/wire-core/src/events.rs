@@ -135,6 +135,7 @@ pub struct EventBus {
     tx: broadcast::Sender<WireEvent>,
     ring: Mutex<VecDeque<AuditEvent>>,
     total_requests: AtomicU64,
+    total_errors: AtomicU64,
     total_latency_ms: AtomicU64,
 }
 
@@ -151,6 +152,7 @@ impl EventBus {
             tx,
             ring: Mutex::new(VecDeque::with_capacity(MAX_AUDIT_EVENTS)),
             total_requests: AtomicU64::new(0),
+            total_errors: AtomicU64::new(0),
             total_latency_ms: AtomicU64::new(0),
         }
     }
@@ -165,6 +167,9 @@ impl EventBus {
 
     pub fn record_audit(&self, event: AuditEvent) {
         self.total_requests.fetch_add(1, Ordering::Relaxed);
+        if event.status != "ok" {
+            self.total_errors.fetch_add(1, Ordering::Relaxed);
+        }
         self.total_latency_ms
             .fetch_add(event.latency_ms, Ordering::Relaxed);
 
@@ -197,6 +202,10 @@ impl EventBus {
 
     pub fn total_requests(&self) -> u64 {
         self.total_requests.load(Ordering::Relaxed)
+    }
+
+    pub fn total_errors(&self) -> u64 {
+        self.total_errors.load(Ordering::Relaxed)
     }
 
     pub fn avg_latency_ms(&self) -> f64 {

@@ -118,6 +118,7 @@ struct VaultData {
 
 pub const SECRET_CF_TOKEN: &str = "tunnel_cloudflare_token";
 pub const SECRET_NGROK_TOKEN: &str = "tunnel_ngrok_token";
+pub const SECRET_WEBHOOK_URL: &str = "notify_webhook_url";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidatedKey {

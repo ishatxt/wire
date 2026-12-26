@@ -17,6 +17,8 @@ pub struct MetricBucket {
     pub ram_mb: f64,
     pub process_ram_mb: f64,
     pub active_tasks: usize,
+    pub error_count: u64,
+    pub total_errors: u64,
 }
 
 /// Bounded in-memory ring buffer storing the last 60 five-second telemetry buckets.
@@ -24,6 +26,7 @@ pub struct MetricBucket {
 pub struct MetricsHistory {
     buckets: Mutex<VecDeque<MetricBucket>>,
     last_total_requests: AtomicU64,
+    last_total_errors: AtomicU64,
 }
 
 impl Default for MetricsHistory {
@@ -37,12 +40,15 @@ impl MetricsHistory {
         Self {
             buckets: Mutex::new(VecDeque::with_capacity(MAX_METRICS_BUCKETS)),
             last_total_requests: AtomicU64::new(0),
+            last_total_errors: AtomicU64::new(0),
         }
     }
 
     pub fn push(&self, bucket: MetricBucket) {
         self.last_total_requests
             .store(bucket.total_requests, Ordering::Relaxed);
+        self.last_total_errors
+            .store(bucket.total_errors, Ordering::Relaxed);
         match self.buckets.lock() {
             Ok(mut guard) => {
                 if guard.len() >= MAX_METRICS_BUCKETS {
@@ -60,27 +66,31 @@ impl MetricsHistory {
         }
     }
 
-    /// Record a live sample computing the request delta since the previous bucket.
+    /// Record a live sample computing request and error deltas since the previous bucket.
+    #[allow(clippy::too_many_arguments)]
     pub fn record_sample(
         &self,
         total_requests: u64,
+        total_errors: u64,
         avg_latency_ms: f64,
         cpu_percent: f32,
         ram_mb: f64,
         process_ram_mb: f64,
         active_tasks: usize,
     ) {
-        let prev = self.last_total_requests.load(Ordering::Relaxed);
-        let delta = total_requests.saturating_sub(prev);
+        let prev_req = self.last_total_requests.load(Ordering::Relaxed);
+        let prev_err = self.last_total_errors.load(Ordering::Relaxed);
         self.push(MetricBucket {
             timestamp: Utc::now(),
-            requests_count: delta,
+            requests_count: total_requests.saturating_sub(prev_req),
             total_requests,
             avg_latency_ms,
             cpu_percent,
             ram_mb,
             process_ram_mb,
             active_tasks,
+            error_count: total_errors.saturating_sub(prev_err),
+            total_errors,
         });
     }
 
@@ -109,7 +119,7 @@ mod tests {
     fn ring_buffer_caps_at_sixty_entries_oldest_evicted() {
         let history = MetricsHistory::new();
         for i in 0..85u64 {
-            history.record_sample(i * 2, 1.5, 12.0, 2048.0, 4.8, 1);
+            history.record_sample(i * 2, i, 1.5, 12.0, 2048.0, 4.8, 1);
         }
         assert_eq!(history.len(), MAX_METRICS_BUCKETS);
         let snap = history.snapshot();
@@ -118,5 +128,7 @@ mod tests {
         assert_eq!(snap.first().unwrap().total_requests, 50);
         assert_eq!(snap.last().unwrap().total_requests, 168);
         assert_eq!(snap.last().unwrap().requests_count, 2);
+        assert_eq!(snap.last().unwrap().total_errors, 84);
+        assert_eq!(snap.last().unwrap().error_count, 1);
     }
 }

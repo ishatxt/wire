@@ -1,7 +1,9 @@
 use crate::metrics::MetricsHistory;
+use crate::notifier::Notifier;
+use axum::body::Bytes;
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 use tokio::sync::RwLock;
 use wire_auth::AuthStore;
@@ -20,10 +22,28 @@ pub struct AppState {
     pub tasks: Arc<TaskManager>,
     pub system: SystemMonitor,
     pub metrics: Arc<MetricsHistory>,
+    pub notifier: Notifier,
     pub tunnel: Arc<TunnelSupervisor>,
     pub started_at: Instant,
-    tools_rw: &'static Value,
-    tools_ro: &'static Value,
+    tools_rw_bytes: &'static Bytes,
+    tools_ro_bytes: &'static Bytes,
+}
+
+fn cached_tools_result_bytes(read_only: bool) -> &'static Bytes {
+    static RW_BYTES: OnceLock<Bytes> = OnceLock::new();
+    static RO_BYTES: OnceLock<Bytes> = OnceLock::new();
+
+    if read_only {
+        RO_BYTES.get_or_init(|| {
+            let val: &Value = cached_tools_value(true);
+            Bytes::from(serde_json::to_vec(val).unwrap_or_else(|_| b"{\"tools\":[]}".to_vec()))
+        })
+    } else {
+        RW_BYTES.get_or_init(|| {
+            let val: &Value = cached_tools_value(false);
+            Bytes::from(serde_json::to_vec(val).unwrap_or_else(|_| b"{\"tools\":[]}".to_vec()))
+        })
+    }
 }
 
 impl AppState {
@@ -39,6 +59,7 @@ impl AppState {
         let tasks = Arc::new(TaskManager::new(Arc::clone(&events)));
         let system = SystemMonitor::new();
         let metrics = Arc::new(MetricsHistory::new());
+        let notifier = Notifier::new();
         let tunnel = Arc::new(TunnelSupervisor::new(
             config.tunnel.clone(),
             config.mcp_port,
@@ -57,19 +78,20 @@ impl AppState {
             tasks,
             system,
             metrics,
+            notifier,
             tunnel,
             started_at: Instant::now(),
-            // Pre-warm cached tool schemas so `tools/list` responds instantaneously.
-            tools_rw: cached_tools_value(false),
-            tools_ro: cached_tools_value(true),
+            // Pre-serialize `tools/list` JSON bytes once for <0.2ms zero-re-serialization replies.
+            tools_rw_bytes: cached_tools_result_bytes(false),
+            tools_ro_bytes: cached_tools_result_bytes(true),
         }
     }
 
-    pub fn cached_tools(&self, read_only: bool) -> &'static Value {
+    pub fn cached_tools_bytes(&self, read_only: bool) -> &'static Bytes {
         if read_only {
-            self.tools_ro
+            self.tools_ro_bytes
         } else {
-            self.tools_rw
+            self.tools_rw_bytes
         }
     }
 }

@@ -1,9 +1,11 @@
 mod diff;
 mod fs_ops;
+pub mod git;
 mod search;
 pub mod shell;
 pub mod system;
 pub mod tasks;
+pub mod trim;
 
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
@@ -14,12 +16,14 @@ pub use diff::unified_diff;
 pub use fs_ops::{
     edit_file, edit_file_detailed, list_dir, read_file, write_file, write_file_detailed,
 };
+pub use git::{git_branch, git_commit, git_diff, git_status, validate_commit_args};
 pub use search::{glob_files, search_files, SearchParams};
 pub use shell::{parse_sentinel_line, ShellOutput, WarmShellPool};
 pub use system::{
     clipboard_read, clipboard_write, ProcessSnapshot, SystemMonitor, SystemStatsSnapshot,
 };
 pub use tasks::{TaskManager, TaskStatus, TaskView};
+pub use trim::trim_output;
 
 #[derive(Debug, Error)]
 pub enum ToolError {
@@ -253,13 +257,59 @@ fn build_all_tools() -> Vec<Value> {
                 "required": ["text"]
             }),
         ),
+        tool_def(
+            "git_status",
+            "Return compact git branch, ahead/behind, staged, unstaged, and untracked summary.",
+            json!({
+                "type": "object",
+                "properties": {}
+            }),
+        ),
+        tool_def(
+            "git_diff",
+            "Return trimmed git diff for the repo or a specific path (staged optional).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "staged": { "type": "boolean", "default": false, "description": "Inspect staged changes (--cached)." },
+                    "path": { "type": "string", "description": "Optional file or folder path." }
+                }
+            }),
+        ),
+        tool_def(
+            "git_branch",
+            "List branches, or create/switch branch (write gated on read-only/guarded routes).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string", "description": "Branch name to switch to or create." },
+                    "create": { "type": "boolean", "default": false, "description": "Create branch (-b) if true." }
+                }
+            }),
+        ),
+        tool_def(
+            "git_commit",
+            "Stage specified paths (or '.') and commit. Strictly blocks --amend and --force.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "message": { "type": "string", "description": "Commit message." },
+                    "paths": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Optional list of paths to stage (defaults to '.')."
+                    }
+                },
+                "required": ["message"]
+            }),
+        ),
     ]
 }
 
 fn is_write_tool(name: &str) -> bool {
     matches!(
         name,
-        "write_file" | "edit_file" | "run_shell" | "run_task" | "clipboard_write"
+        "write_file" | "edit_file" | "run_shell" | "run_task" | "clipboard_write" | "git_commit"
     )
 }
 
@@ -542,6 +592,31 @@ pub async fn call_tool_detailed(
                 diff: None,
             })
         }
+        "git_status" => git_status(ctx).await,
+        "git_diff" => {
+            let staged = opt_bool(args, "staged", false);
+            let path = opt_str(args, "path");
+            git_diff(ctx, staged, path).await
+        }
+        "git_branch" => {
+            let name = opt_str(args, "name");
+            let create = opt_bool(args, "create", false);
+            git_branch(ctx, name, create).await
+        }
+        "git_commit" => {
+            let message = req_str(args, "message")?;
+            let paths = args
+                .get("paths")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            git_commit(ctx, message, &paths).await
+        }
         other => Err(ToolError::UnknownTool(other.to_string())),
     }
 }
@@ -701,8 +776,8 @@ mod tests {
     fn cached_tools_filters_write_tools_when_read_only() {
         let rw = list_tools(false);
         let ro = list_tools(true);
-        assert_eq!(rw.len(), 14);
-        assert_eq!(ro.len(), 9);
+        assert_eq!(rw.len(), 18);
+        assert_eq!(ro.len(), 12);
         assert!(ro.iter().all(|t| {
             let name = t.get("name").and_then(Value::as_str).unwrap_or("");
             !is_write_tool(name)
