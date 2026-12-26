@@ -231,7 +231,7 @@ impl AuthStore {
             Err(p) => p.into_inner(),
         };
         let mut views: Vec<ApiKeyView> = guard.keys.iter().map(ApiKeyView::from).collect();
-        views.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        views.sort_by_key(|a| std::cmp::Reverse(a.created_at));
         views
     }
 
@@ -502,7 +502,10 @@ mod tests {
 
         let hash = hash_api_key(&key).unwrap();
         assert!(verify_api_key(&key, &hash));
-        assert!(!verify_api_key("wire_00000000000000000000000000000000", &hash));
+        assert!(!verify_api_key(
+            "wire_00000000000000000000000000000000",
+            &hash
+        ));
     }
 
     #[test]

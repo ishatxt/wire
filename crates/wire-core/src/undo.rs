@@ -152,7 +152,7 @@ impl UndoStore {
             }
         }
 
-        items.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        items.sort_by_key(|a| std::cmp::Reverse(a.timestamp));
         Ok(items.iter().map(UndoSnapshotSummary::from).collect())
     }
 
@@ -304,7 +304,14 @@ mod tests {
         let target = dir.path().join("created.txt");
 
         let snap = store
-            .record_snapshot("global", &target, "created.txt", "write_file", None, "+hello\n")
+            .record_snapshot(
+                "global",
+                &target,
+                "created.txt",
+                "write_file",
+                None,
+                "+hello\n",
+            )
             .unwrap();
 
         fs::write(&target, "hello\n").unwrap();

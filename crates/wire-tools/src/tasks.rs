@@ -230,7 +230,7 @@ impl TaskManager {
     pub async fn list_tasks(&self) -> Vec<TaskView> {
         let guard = self.tasks.read().await;
         let mut views: Vec<TaskView> = guard.values().map(|r| r.to_view(100)).collect();
-        views.sort_by(|a, b| b.started_at.cmp(&a.started_at));
+        views.sort_by_key(|a| std::cmp::Reverse(a.started_at));
         views
     }
 
@@ -352,7 +352,13 @@ fn build_os_shell_command(command: &str) -> Command {
 #[cfg(windows)]
 fn build_os_shell_command(command: &str) -> Command {
     let mut cmd = Command::new("powershell.exe");
-    cmd.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command]);
+    cmd.args([
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        command,
+    ]);
     cmd
 }
 

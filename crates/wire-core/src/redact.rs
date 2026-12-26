@@ -19,9 +19,8 @@ const SENSITIVE_BASENAMES: &[&str] = &[
     ".pypirc",
 ];
 
-const SENSITIVE_EXTENSIONS: &[&str] = &[
-    "pem", "key", "p12", "pfx", "keystore", "jks", "ppk", "kdbx",
-];
+const SENSITIVE_EXTENSIONS: &[&str] =
+    &["pem", "key", "p12", "pfx", "keystore", "jks", "ppk", "kdbx"];
 
 const SENSITIVE_SEGMENTS: &[&str] = &[".ssh", ".gnupg"];
 
@@ -128,7 +127,10 @@ pub fn redact_secrets(input: &str, mode: SensitiveMode) -> String {
         .private_key_block
         .replace_all(input, "[REDACTED PRIVATE KEY]");
     let step2 = rules.env_assignment.replace_all(&step1, "${1}[REDACTED]");
-    rules.token_prefix.replace_all(&step2, "[REDACTED]").into_owned()
+    rules
+        .token_prefix
+        .replace_all(&step2, "[REDACTED]")
+        .into_owned()
 }
 
 /// Safely truncate a UTF-8 string slice at or below `max_bytes` without splitting a char.

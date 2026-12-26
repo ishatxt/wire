@@ -174,7 +174,7 @@ async fn main() -> Result<()> {
         .init();
 
     let cli = Cli::parse();
-    let cfg_path = cli.config.unwrap_or_else(default_config_path);
+    let cfg_path = cli.config.clone().unwrap_or_else(default_config_path);
 
     match cli.command {
         Commands::Init {
@@ -188,7 +188,7 @@ async fn main() -> Result<()> {
         Commands::Undo { action } => cmd_undo(action),
         Commands::Tunnel { action } => cmd_tunnel(&cfg_path, action).await,
         Commands::Service { action } => match action {
-            ServiceCmd::Install => service::install_service(cli.config.as_deref()),
+            ServiceCmd::Install => service::install_service(Some(&cfg_path)),
             ServiceCmd::Uninstall => service::uninstall_service(),
         },
         Commands::Doctor => doctor::run_doctor(&cfg_path).await,
@@ -270,7 +270,10 @@ fn cmd_route(cfg_path: &Path, action: RouteCmd) -> Result<()> {
             );
             save_config(cfg_path, &cfg)?;
             let mode = if read_only { "ro" } else { "rw" };
-            println!("added route /mcp/d/{slug} [{mode}] -> {}", canonical.display());
+            println!(
+                "added route /mcp/d/{slug} [{mode}] -> {}",
+                canonical.display()
+            );
         }
         RouteCmd::Remove { slug } => {
             if cfg.routes.remove(&slug).is_none() {
@@ -380,8 +383,14 @@ async fn cmd_tunnel(cfg_path: &Path, action: TunnelCmd) -> Result<()> {
             let admin_target = format!("127.0.0.1:{}", cfg.admin_port);
             if let Ok(live) = fetch_json_path(&admin_target, "/api/tunnel").await {
                 let mode = live.get("mode").and_then(Value::as_str).unwrap_or("local");
-                let state = live.get("state").and_then(Value::as_str).unwrap_or("unknown");
-                let url = live.get("public_url").and_then(Value::as_str).unwrap_or("—");
+                let state = live
+                    .get("state")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown");
+                let url = live
+                    .get("public_url")
+                    .and_then(Value::as_str)
+                    .unwrap_or("—");
                 let restarts = live.get("restarts").and_then(Value::as_u64).unwrap_or(0);
                 println!("tunnel:   {mode} [{state}] (restarts: {restarts})");
                 println!("url:      {url}");
@@ -392,7 +401,10 @@ async fn cmd_tunnel(cfg_path: &Path, action: TunnelCmd) -> Result<()> {
                     println!("error:    {err}");
                 }
             } else {
-                println!("tunnel mode:     {} (daemon not running)", cfg.tunnel.mode.as_str());
+                println!(
+                    "tunnel mode:     {} (daemon not running)",
+                    cfg.tunnel.mode.as_str()
+                );
                 println!(
                     "domain:          {}",
                     cfg.tunnel.domain.as_deref().unwrap_or("none")

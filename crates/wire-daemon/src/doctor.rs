@@ -3,7 +3,9 @@ use std::net::TcpListener as StdTcpListener;
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
-use wire_core::{default_config_dir, load_config, SensitiveMode, DEFAULT_ADMIN_PORT, DEFAULT_MCP_PORT};
+use wire_core::{
+    default_config_dir, load_config, SensitiveMode, DEFAULT_ADMIN_PORT, DEFAULT_MCP_PORT,
+};
 use wire_tools::WarmShellPool;
 
 struct CheckRow {
@@ -88,13 +90,25 @@ pub async fn run_doctor(cfg_path: &Path) -> Result<()> {
         "echo wire_ok"
     };
     let warm_res = pool
-        .run("doctor", &shell_cwd, probe_cmd, Some(5), SensitiveMode::Strict)
+        .run(
+            "doctor",
+            &shell_cwd,
+            probe_cmd,
+            Some(5),
+            SensitiveMode::Strict,
+        )
         .await;
     match warm_res {
         Ok(_) => {
             let t0 = Instant::now();
             let second = pool
-                .run("doctor", &shell_cwd, probe_cmd, Some(5), SensitiveMode::Strict)
+                .run(
+                    "doctor",
+                    &shell_cwd,
+                    probe_cmd,
+                    Some(5),
+                    SensitiveMode::Strict,
+                )
                 .await;
             let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
             pool.kill_all().await;
@@ -135,7 +149,7 @@ pub async fn run_doctor(cfg_path: &Path) -> Result<()> {
     println!();
     println!("wire doctor v{}", env!("CARGO_PKG_VERSION"));
     println!("{:-<76}", "");
-    println!("{:<14} {:<8} {}", "CHECK", "STATUS", "DETAIL");
+    println!("{:<14} {:<8} DETAIL", "CHECK", "STATUS");
     println!("{:-<76}", "");
     let mut warnings = 0usize;
     for r in &rows {
