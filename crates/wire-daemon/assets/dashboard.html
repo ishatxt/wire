@@ -852,7 +852,7 @@ h1:focus { outline: none; }
             <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn solid" id="tunApply">Apply</button></div>
           </form>
         </article>
-        <article class="card"><div class="head"><div><h2>Connect a client</h2><p>Paste this into the AI tool you use.</p></div></div><div class="stack" data-connect></div></article>
+        <article class="card"><div class="head"><div><h2>Connect your AI</h2><p>Start with web &amp; mobile chats (Claude.ai, ChatGPT Web) or local CLI &amp; editor tools.</p></div></div><div class="stack" data-connect></div></article>
       </section>
 
       <!-- Plugins -->
@@ -998,7 +998,7 @@ const state = {
   tunnel: { mode: 'local', state: 'local' }, tunnelDraft: null, notify: { desktop_notifications: true },
   autostart: { enabled: false, supported: true }, update: null,
   loaded: new Set(),
-  conn: { client: 'gemini', slug: null, key: '' },
+  conn: { client: 'claude-web', slug: null, key: '' },
   term: { ws: null, slug: 'global', mine: false },
 };
 
@@ -1743,6 +1743,7 @@ function renderScopes() {
 /* ── Tunnel, alerts, client configs ───────────────────────────────────── */
 const baseUrl = () => (state.tunnel.public_url || `http://${location.hostname || '127.0.0.1'}:${state.stats.mcp_port}`).replace(/\/$/, '');
 const endpoint = (slug) => `${baseUrl()}/mcp${slug ? `/d/${slug}` : ''}`;
+const publicEndpoint = (slug) => `${(state.tunnel.public_url || 'https://<tunnel>').replace(/\/$/, '')}/mcp${slug ? `/d/${slug}` : '/d/<slug>'}`;
 function renderTunnel() {
   const t = state.tunnel, live = t.state === 'online', broken = t.state === 'error' || t.state === 'missing_binary';
   const words = { local: 'Local', starting: 'Starting', online: 'Public', restarting: 'Reconnecting', missing_binary: 'Tool not installed', error: 'Failed' };
@@ -1794,29 +1795,40 @@ function renderUpdate() {
     else if (u) text('updHint', `Up to date on v${u.current}`);
   }
 }
+const WEB_TUNNEL_NOTE = 'Web AIs require a public HTTPS URL — turn on Cloudflare Quick Tunnel (1 click) in the <a href="#tunnels" data-act="guide-close" style="text-decoration:underline;text-underline-offset:2px">Tunnels</a> tab if you are currently on Local Only.';
 const CLIENTS = {
-  gemini: ['Gemini CLI', 'Add to <code>~/.gemini/settings.json</code>', (u, k) => JSON.stringify({ mcpServers: { wire: { httpUrl: u, headers: { Authorization: `Bearer ${k}` } } } }, null, 2)],
-  code: ['Claude Code', 'Run in a terminal', (u, k) => `claude mcp add --transport http wire ${u} \\\n  --header "Authorization: Bearer ${k}"`],
-  desktop: ['Claude Desktop', 'Add to <code>claude_desktop_config.json</code>, then restart Claude. Needs Node.js on that computer', (u, k) => JSON.stringify({ mcpServers: { wire: { command: 'npx', args: ['-y', 'mcp-remote', u, '--header', 'Authorization:${WIRE_AUTH}'], env: { WIRE_AUTH: `Bearer ${k}` } } } }, null, 2)],
-  cursor: ['Cursor', 'Add to <code>~/.cursor/mcp.json</code>', (u, k) => JSON.stringify({ mcpServers: { wire: { url: u, headers: { Authorization: `Bearer ${k}` } } } }, null, 2)],
-  curl: ['cURL', 'Run in a terminal to test the connection', (u, k) => `curl -sS -X POST "${u}" \\\n  -H "Authorization: Bearer ${k}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`],
-  url: ['URL only', 'For tools that accept just one address. Treat it like a password', (u, k) => `${u}?access_token=${encodeURIComponent(k)}`],
+  'claude-web': ['Claude.ai (Web & Mobile)', '<b>Step 1:</b> Settings → Connectors → Add Custom Connector. <b>Step 2:</b> Paste this HTTPS URL + Bearer Token', (u, k) => `URL:   ${u}\nToken: Bearer ${k}`, true],
+  'chatgpt-web': ['ChatGPT (Web)', '<b>Step 1:</b> Plugins → + Add Custom MCP Server. <b>Step 2:</b> Paste this HTTPS URL + Auth Token', (u, k) => `URL:   ${u}\nToken: Bearer ${k}`, true],
+  'cli': ['Claude Code / Gemini CLI', 'Run Claude Code in a terminal, or add the JSON to <code>~/.gemini/settings.json</code>', (u, k) => `# Claude Code\nclaude mcp add --transport http wire ${u} \\\n  --header "Authorization: Bearer ${k}"\n\n# Gemini CLI (~/.gemini/settings.json)\n${JSON.stringify({ mcpServers: { wire: { httpUrl: u, headers: { Authorization: `Bearer ${k}` } } } }, null, 2)}`, false],
+  'cursor-windsurf': ['Cursor / Windsurf', 'Add to <code>~/.cursor/mcp.json</code> or Windsurf MCP config', (u, k) => JSON.stringify({ mcpServers: { wire: { url: u, headers: { Authorization: `Bearer ${k}` } } } }, null, 2), false],
+  curl: ['cURL', 'Run in a terminal to test the connection', (u, k) => `curl -sS -X POST "${u}" \\\n  -H "Authorization: Bearer ${k}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`, false],
+  url: ['URL only', 'For tools that accept just one address. Treat it like a password', (u, k) => `${u}?access_token=${encodeURIComponent(k)}`, false],
 };
-const snippet = () => CLIENTS[state.conn.client][2](endpoint(state.conn.slug), state.conn.key || 'YOUR_WIRE_KEY');
+const snippet = () => {
+  const entry = CLIENTS[state.conn.client] || CLIENTS['claude-web'];
+  const targetUrl = entry[3] ? publicEndpoint(state.conn.slug) : endpoint(state.conn.slug);
+  return entry[2](targetUrl, state.conn.key || 'YOUR_WIRE_KEY');
+};
 function renderConnect(el) {
   const uid = el.closest('dialog, .step') ? 'g' : 't';
-  el.innerHTML = `<div class="form"><div class="field s6"><label for="cs${uid}">Folder</label><select class="input" id="cs${uid}" data-conn="slug">${state.routes.map((r) => `<option value="${esc(r.slug)}">${esc(r.slug)}</option>`).join('')}<option value="">Everything (needs an unrestricted key)</option></select></div><div class="field s6"><label for="ck${uid}">Key</label><input class="input mono" id="ck${uid}" data-conn="key" placeholder="Paste a key to fill it in" autocomplete="off" spellcheck="false"></div></div><div class="tabs scroll" data-seg role="tablist" aria-label="AI client" style="overflow-y:hidden"><i class="thumb"></i>${Object.entries(CLIENTS).map(([id, [name]]) => `<button role="tab" data-client="${id}" style="white-space:nowrap">${name}</button>`).join('')}</div><p class="muted" data-part="where" style="font-size:12.5px"></p><div class="snip"><pre class="code scroll" data-part="code" tabindex="0"></pre><button class="btn sm" data-act="copy-snippet" type="button">${icon('copy')}Copy</button></div>`;
+  el.innerHTML = `<div class="form"><div class="field s6"><label for="cs${uid}">Folder</label><select class="input" id="cs${uid}" data-conn="slug">${state.routes.map((r) => `<option value="${esc(r.slug)}">${esc(r.slug)}</option>`).join('')}<option value="">Everything (needs an unrestricted key)</option></select></div><div class="field s6"><label for="ck${uid}">Key</label><input class="input mono" id="ck${uid}" data-conn="key" placeholder="Paste a key to fill it in" autocomplete="off" spellcheck="false"></div></div><div class="tabs scroll" data-seg role="tablist" aria-label="AI client" style="overflow-y:hidden"><i class="thumb"></i>${Object.entries(CLIENTS).map(([id, [name]]) => `<button role="tab" data-client="${id}" style="white-space:nowrap">${name}</button>`).join('')}</div><p class="muted" data-part="where" style="font-size:12.5px"></p><div class="snip"><pre class="code scroll" data-part="code" tabindex="0"></pre><button class="btn sm" data-act="copy-snippet" type="button">${icon('copy')}Copy</button></div><p class="muted" data-part="webnote" style="font-size:12px" hidden></p>`;
   renderSnippet(el);
 }
 function renderSnippet(el) {
   if (!el.children.length) return;
   const c = state.conn;
+  const entry = CLIENTS[c.client] || CLIENTS['claude-web'];
   el.querySelector('[data-conn="slug"]').value = c.slug ?? '';
   const key = el.querySelector('[data-conn="key"]');
   if (key !== document.activeElement) key.value = c.key;
   $$('[data-client]', el).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.client === c.client)));
-  el.querySelector('[data-part="where"]').innerHTML = `${CLIENTS[c.client][1]}.`;
+  el.querySelector('[data-part="where"]').innerHTML = `${entry[1]}.`;
   el.querySelector('[data-part="code"]').innerHTML = paint(snippet()).replace(/YOUR_WIRE_KEY/g, '<span class="pearl">YOUR_WIRE_KEY</span>');
+  const note = el.querySelector('[data-part="webnote"]');
+  if (note) {
+    note.hidden = !entry[3];
+    if (entry[3]) note.innerHTML = WEB_TUNNEL_NOTE;
+  }
   slide(el.querySelector('[data-seg]'));
 }
 
@@ -1897,7 +1909,7 @@ const guide = (() => {
   const steps = [
     ['folder', 'Choose a folder', `<p>Pick one project folder. A key made for it can read, search and edit there, and nowhere else.</p><div data-part="have" class="row"></div><form class="form" data-form-name="route"><div class="field s6"><label for="gPath">Folder path</label><input class="input mono" id="gPath" name="path" placeholder="/home/you/projects/my-app" required autocomplete="off" spellcheck="false"></div><div class="field s4"><label for="gSlug">Short name</label><input class="input mono" id="gSlug" name="slug" placeholder="my-app" pattern="[A-Za-z0-9_\\-]{1,64}" title="Letters, digits, - or _" required autocomplete="off" spellcheck="false"></div><button class="btn solid s2" style="height:38px">Add</button></form>`],
     ['key', 'Create a key', `<p data-part="keyNote"></p><div class="row"><button class="btn solid" data-act="guide-key" type="button">Create key</button><span class="muted" data-part="keyHave"></span></div><div class="reveal" data-part="keyBox" hidden><div style="flex:1;min-width:0"><small class="muted">Copy it now. It won't be shown again.</small><br><code data-part="keyVal"></code></div><button class="btn sm solid" type="button" data-act="copy-key">Copy</button></div>`],
-    ['client', 'Connect your AI', '<p>Choose the tool you use and paste this in. The step completes when the first call arrives.</p><div class="stack" data-connect></div>'],
+    ['client', 'Connect your AI', '<p>Link Claude.ai or ChatGPT Web over your HTTPS tunnel, or copy a config for Claude Code, Gemini CLI, Cursor &amp; Windsurf. The step completes when the first call arrives.</p><div class="stack" data-connect></div>'],
     ['safety', 'Turn on safety', '<div class="lines"><div class="line"><div>Guarded mode<small>AI edits and commands wait here until you approve them. After 60 seconds they are denied.</small></div><button type="button" class="switch" role="switch" data-act="guard-toggle" data-guard-switch aria-label="Guarded mode"></button></div><div class="line"><div>Time-Travel Undo<small>Always on. wire keeps the previous version of every file an AI changes.</small></div><a class="btn sm" href="#undo" data-act="guide-close">See snapshots</a></div><div class="line"><div>Panic Lock<small>Refuses all AI requests at once. Use it when something looks wrong.</small></div><button type="button" class="switch red" role="switch" data-act="panic" data-panic-switch aria-label="Panic Lock"></button></div></div>'],
   ];
   const el = document.createElement('ol');

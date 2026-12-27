@@ -6,12 +6,12 @@
     <title>wire — Direct OS Control. At Wire Speed.</title>
     <meta
       name="description"
-      content="Pure Rust MCP server, native desktop Control Center, kernel sandboxing, and sub-1ms code indexing for AI agents."
+      content="Bridge web & mobile AIs (Claude.ai, ChatGPT Web) directly to your local OS, files, and terminal over an encrypted HTTPS tunnel—plus Claude Code, Gemini CLI, and Cursor."
     />
     <meta property="og:title" content="wire — Direct OS Control. At Wire Speed." />
     <meta
       property="og:description"
-      content="Pure Rust MCP server, native desktop Control Center, kernel sandboxing, and sub-1ms code indexing for AI agents."
+      content="Bridge web & mobile AIs (Claude.ai, ChatGPT Web) directly to your local OS, files, and terminal over an encrypted HTTPS tunnel—plus Claude Code, Gemini CLI, and Cursor."
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -87,9 +87,7 @@
             <span class="pearl-line">At Wire Speed.</span>
           </h1>
           <p class="hero-sub">
-            A single 4.5&nbsp;MB binary that connects Gemini CLI, Claude Desktop, and Cursor to
-            your local projects inside strict repo jails, kernel sandboxes, and instant undo
-            snapshots.
+            A single 4.5&nbsp;MB binary that bridges <strong>web &amp; mobile AIs (Claude.ai, ChatGPT Web, and any remote MCP client)</strong> directly to your local OS, files, and terminal over an encrypted HTTPS tunnel—plus works seamlessly with Claude Code, Gemini CLI, and Cursor.
           </p>
           <div class="hero-ctas">
             <a
@@ -334,10 +332,11 @@
             </article>
             <article class="glass-card step-card reveal">
               <div class="step-idx">STEP 02</div>
-              <h3>Copy Your AI Config</h3>
+              <h3>Connect Web, Mobile, or Local AI</h3>
               <p>
-                Click Copy JSON Config and paste it into Gemini CLI, Claude Desktop, or Cursor.
-                Bearer keys are encrypted locally with AES-256-GCM.
+                Turn on a 1-click Cloudflare or ngrok HTTPS tunnel and paste your URL + Bearer Token
+                into Claude.ai or ChatGPT Web—or copy the JSON config for Claude Code, Gemini CLI,
+                and Cursor.
               </p>
             </article>
             <article class="glass-card step-card reveal">
@@ -349,6 +348,66 @@
               </p>
             </article>
           </div>
+
+          <article class="glass-card cmd-card reveal" style="margin-top: 22px; padding: 24px">
+            <div class="cmd-label" style="flex-wrap: wrap; gap: 10px">
+              <span>Connect Your AI</span>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px" role="tablist" aria-label="AI client setup tabs">
+                <button type="button" class="btn-pill sm btn-primary" role="tab" aria-selected="true" data-guide-tab="claude-web">Claude.ai (Web &amp; Mobile)</button>
+                <button type="button" class="btn-pill sm btn-glass" role="tab" aria-selected="false" data-guide-tab="chatgpt-web">ChatGPT (Web)</button>
+                <button type="button" class="btn-pill sm btn-glass" role="tab" aria-selected="false" data-guide-tab="cli">Claude Code / Gemini CLI</button>
+                <button type="button" class="btn-pill sm btn-glass" role="tab" aria-selected="false" data-guide-tab="cursor-windsurf">Cursor / Windsurf</button>
+              </div>
+            </div>
+
+            <div data-guide-panel="claude-web">
+              <p style="margin: 4px 0 10px; font-size: 13.5px; color: var(--text-muted)">
+                <strong style="color: var(--text)">Step 1:</strong> Settings → Connectors → Add Custom Connector. <strong style="color: var(--text)">Step 2:</strong> Paste URL + Bearer Token.
+              </p>
+              <div class="cmd-line">
+                <code id="guideClaudeWeb">URL: https://&lt;tunnel&gt;/mcp/d/&lt;slug&gt;  |  Authorization: Bearer YOUR_WIRE_KEY</code>
+                <button type="button" class="copy-btn" data-copy-target="guideClaudeWeb">Copy</button>
+              </div>
+              <p style="margin: 10px 0 0; font-size: 12px; color: var(--text-dim)">
+                Web AIs require a public HTTPS URL — turn on Cloudflare Quick Tunnel (1 click) in the Tunnels tab if you are currently on Local Only.
+              </p>
+            </div>
+
+            <div data-guide-panel="chatgpt-web" hidden>
+              <p style="margin: 4px 0 10px; font-size: 13.5px; color: var(--text-muted)">
+                <strong style="color: var(--text)">Step 1:</strong> Plugins → + Add Custom MCP Server. <strong style="color: var(--text)">Step 2:</strong> Paste HTTPS URL + Auth Token.
+              </p>
+              <div class="cmd-line">
+                <code id="guideChatgptWeb">URL: https://&lt;tunnel&gt;/mcp/d/&lt;slug&gt;  |  Authorization: Bearer YOUR_WIRE_KEY</code>
+                <button type="button" class="copy-btn" data-copy-target="guideChatgptWeb">Copy</button>
+              </div>
+              <p style="margin: 10px 0 0; font-size: 12px; color: var(--text-dim)">
+                Web AIs require a public HTTPS URL — turn on Cloudflare Quick Tunnel (1 click) in the Tunnels tab if you are currently on Local Only.
+              </p>
+            </div>
+
+            <div data-guide-panel="cli" hidden>
+              <p style="margin: 4px 0 10px; font-size: 13.5px; color: var(--text-muted)">
+                Run in your terminal for Claude Code, or add the HTTP endpoint to <span class="mono">~/.gemini/settings.json</span>.
+              </p>
+              <div class="cmd-line">
+                <code id="guideCli" style="white-space: pre-wrap">claude mcp add --transport http wire http://127.0.0.1:55555/mcp/d/&lt;slug&gt; --header "Authorization: Bearer YOUR_WIRE_KEY"
+
+{ "mcpServers": { "wire": { "httpUrl": "http://127.0.0.1:55555/mcp/d/&lt;slug&gt;", "headers": { "Authorization": "Bearer YOUR_WIRE_KEY" } } } }</code>
+                <button type="button" class="copy-btn" data-copy-target="guideCli">Copy</button>
+              </div>
+            </div>
+
+            <div data-guide-panel="cursor-windsurf" hidden>
+              <p style="margin: 4px 0 10px; font-size: 13.5px; color: var(--text-muted)">
+                Paste into <span class="mono">~/.cursor/mcp.json</span> or your Windsurf MCP configuration file.
+              </p>
+              <div class="cmd-line">
+                <code id="guideCursor" style="white-space: pre-wrap">{ "mcpServers": { "wire": { "url": "http://127.0.0.1:55555/mcp/d/&lt;slug&gt;", "headers": { "Authorization": "Bearer YOUR_WIRE_KEY" } } } }</code>
+                <button type="button" class="copy-btn" data-copy-target="guideCursor">Copy</button>
+              </div>
+            </div>
+          </article>
         </div>
       </section>
 
@@ -488,13 +547,14 @@
             </div>
             <div class="faq-item">
               <button type="button" class="faq-q">
-                <span>Can I use wire with Gemini CLI, Claude Desktop, and Cursor at once?</span>
+                <span>Can I use wire with Claude.ai, ChatGPT Web, Claude Code, Gemini CLI, and Cursor at once?</span>
                 <span class="faq-icon">+</span>
               </button>
               <div class="faq-a">
                 <p>
-                  Yes. Create a separate scoped API key for each client inside the encrypted vault
-                  and revoke any key instantly without affecting other connected tools.
+                  Yes. Enable the built-in Cloudflare or ngrok HTTPS tunnel for web &amp; mobile AIs,
+                  create a separate scoped API key for each client inside the encrypted vault, and
+                  revoke any key instantly without affecting other connected tools.
                 </p>
               </div>
             </div>

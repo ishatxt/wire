@@ -92,6 +92,24 @@ document.querySelectorAll('.copy-btn').forEach((btn) => {
   });
 });
 
+/* ── 4b. Connect Your AI Setup Guide Tabs ── */
+const guideTabs = Array.from(document.querySelectorAll('[data-guide-tab]'));
+const guidePanels = Array.from(document.querySelectorAll('[data-guide-panel]'));
+guideTabs.forEach((tab) => {
+  tab.addEventListener('click', () => {
+    const id = tab.getAttribute('data-guide-tab');
+    guideTabs.forEach((t) => {
+      const active = t === tab;
+      t.setAttribute('aria-selected', String(active));
+      t.classList.toggle('btn-primary', active);
+      t.classList.toggle('btn-glass', !active);
+    });
+    guidePanels.forEach((panel) => {
+      panel.hidden = panel.getAttribute('data-guide-panel') !== id;
+    });
+  });
+});
+
 /* ── 5. FAQ Accordion ── */
 document.querySelectorAll('.faq-item').forEach((item) => {
   const trigger = item.querySelector('.faq-q');
