@@ -706,7 +706,7 @@ h1:focus { outline: none; }
     <nav class="nav scroll" id="nav"></nav>
     <div class="heart">
       <dl>
-        <dt><span id="hbVer">wire v3.1.0</span></dt><dd id="hbState"><span class="muted">connecting</span></dd>
+        <dt><span id="hbVer">wire v0.4.4</span></dt><dd id="hbState"><span class="muted">connecting</span></dd>
         <dt>Memory</dt><dd id="hbRss">–</dd>
       </dl>
       <button class="panic" data-act="panic" id="panicBtn" title="Block every AI request now"><svg class="i"><use href="#i-warn"/></svg><span id="panicLabel">PANIC LOCK</span></button>
@@ -991,7 +991,7 @@ const MAX_ROWS = 100;
 const HOUR_BUCKETS = 720;
 const state = {
   online: null, view: '', mode: 'overview', feed: 'all', query: '',
-  stats: { version: '3.1.0', mcp_port: 55555, guard_mode: null, panic: false },
+  stats: { version: '0.4.4', mcp_port: 55555, guard_mode: null, panic: false },
   system: {}, buckets: [], bucketSecs: 5,
   routes: [], keys: [], tasks: [], undo: [], approvals: [], events: [],
   fleet: { nodes: [] }, plugins: [], traces: [], trace: null, spans: [],

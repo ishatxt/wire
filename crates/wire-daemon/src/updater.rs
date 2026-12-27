@@ -91,7 +91,6 @@ struct GhAsset {
 struct CachedRelease {
     checked: Instant,
     status: UpdateStatus,
-    assets: Vec<GhAsset>,
 }
 
 pub struct Updater {
@@ -138,11 +137,10 @@ impl Updater {
         }
 
         match self.fetch_latest().await {
-            Ok((status, assets)) => {
+            Ok((status, _assets)) => {
                 *self.cache.write().await = Some(CachedRelease {
                     checked: Instant::now(),
                     status: status.clone(),
-                    assets,
                 });
                 status
             }
@@ -164,10 +162,7 @@ impl Updater {
     pub async fn download_and_apply(&self) -> Result<ApplyResult> {
         let (status, assets) = self.fetch_latest().await?;
         if !status.update_available {
-            bail!(
-                "already running the latest version (v{})",
-                status.current
-            );
+            bail!("already running the latest version (v{})", status.current);
         }
 
         let target_asset_name = select_asset_name(&assets)
@@ -207,9 +202,10 @@ impl Updater {
 
         let asset_name = asset.name.clone();
         let version = status.latest.clone();
-        let action = tokio::task::spawn_blocking(move || apply_verified_asset(&asset_name, &payload))
-            .await
-            .context("updater task panicked")??;
+        let action =
+            tokio::task::spawn_blocking(move || apply_verified_asset(&asset_name, &payload))
+                .await
+                .context("updater task panicked")??;
 
         Ok(ApplyResult {
             ok: true,
@@ -231,10 +227,7 @@ impl Updater {
         if !resp.status().is_success() {
             bail!("GitHub API returned HTTP {}", resp.status());
         }
-        let release: GhRelease = resp
-            .json()
-            .await
-            .context("invalid GitHub release JSON")?;
+        let release: GhRelease = resp.json().await.context("invalid GitHub release JSON")?;
 
         let current_raw = env!("CARGO_PKG_VERSION");
         let latest_raw = release.tag_name.trim_start_matches('v').trim();
@@ -246,7 +239,10 @@ impl Updater {
             current: current_raw.to_string(),
             latest: latest_raw.to_string(),
             update_available,
-            release_url: if release.html_url.starts_with("https://github.com/ishatxt/wire/") {
+            release_url: if release
+                .html_url
+                .starts_with("https://github.com/ishatxt/wire/")
+            {
                 release.html_url
             } else {
                 RELEASE_FALLBACK_URL.to_string()
@@ -279,7 +275,10 @@ impl Updater {
         }
         let bytes = resp.bytes().await.context("read download stream failed")?;
         if bytes.len() > max_bytes {
-            bail!("release asset exceeds safety size cap ({} bytes)", bytes.len());
+            bail!(
+                "release asset exceeds safety size cap ({} bytes)",
+                bytes.len()
+            );
         }
         Ok(bytes.to_vec())
     }
@@ -327,7 +326,9 @@ pub fn parse_checksum_for_asset(checksums_txt: &str, asset_name: &str) -> Option
         };
         let clean_name = raw_name.trim_start_matches('*').trim_start_matches("./");
         let base_name = clean_name.rsplit(['/', '\\']).next().unwrap_or(clean_name);
-        if base_name == asset_name && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+        if base_name == asset_name
+            && hash.len() == 64
+            && hash.bytes().all(|b| b.is_ascii_hexdigit())
         {
             return Some(hash.to_ascii_lowercase());
         }
@@ -394,7 +395,9 @@ fn apply_verified_asset(asset_name: &str, payload: &[u8]) -> Result<String> {
         if asset_name.ends_with(".AppImage") {
             let target = std::env::var_os("APPIMAGE")
                 .map(PathBuf::from)
-                .unwrap_or_else(|| std::env::current_exe().unwrap_or_else(|_| PathBuf::from("wire")));
+                .unwrap_or_else(|| {
+                    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("wire"))
+                });
             atomic_replace_and_spawn(&target, payload)?;
             return Ok("replaced_appimage_restarting".to_string());
         }
@@ -440,10 +443,7 @@ fn extract_binary_from_targz(bytes: &[u8], expected_name: &str) -> Result<Vec<u8
     for entry in archive.entries().context("read tar.gz entries")? {
         let mut entry = entry.context("read tar entry")?;
         let path = entry.path().context("read tar entry path")?;
-        let file_name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("");
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let has_parent = path
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir));

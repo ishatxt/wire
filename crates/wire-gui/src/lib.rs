@@ -418,7 +418,10 @@ mod tests {
         assert_eq!(rgba.len(), 64 * 64 * 4);
         // Sample center of the Blush Pearl dot at (52, 15).
         let idx = (15 * 64 + 52) * 4;
-        assert_eq!([rgba[idx], rgba[idx + 1], rgba[idx + 2]], [0xF2, 0xB5, 0xD4]);
+        assert_eq!(
+            [rgba[idx], rgba[idx + 1], rgba[idx + 2]],
+            [0xF2, 0xB5, 0xD4]
+        );
         assert_eq!(rgba[idx + 3], 255);
     }
 

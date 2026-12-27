@@ -159,9 +159,9 @@ pub fn www_authenticate_header(headers: &HeaderMap, mcp_port: u16) -> String {
 fn is_safe_host_header(host: &str) -> bool {
     !host.is_empty()
         && host.len() <= 255
-        && host.bytes().all(|b| {
-            b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']')
-        })
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'))
 }
 
 /// RFC 9728 Protected Resource Metadata (`/.well-known/oauth-protected-resource`).
@@ -300,10 +300,7 @@ pub async fn authorize_get_handler(
 }
 
 /// Process the user's Approve / Deny decision on the consent screen (`POST /oauth/authorize/decision`).
-pub async fn authorize_post_handler(
-    State(state): State<Arc<AppState>>,
-    body: Bytes,
-) -> Response {
+pub async fn authorize_post_handler(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
     let form = parse_form_urlencoded(&body);
     let nonce = form.get("nonce").map(String::as_str).unwrap_or("").trim();
     let decision = form
@@ -323,7 +320,10 @@ pub async fn authorize_post_handler(
     if decision != "approve" {
         let target = append_query_params(
             &pending.redirect_uri,
-            &[("error", "access_denied"), ("state", pending.state.as_str())],
+            &[
+                ("error", "access_denied"),
+                ("state", pending.state.as_str()),
+            ],
         );
         return Redirect::to(&target).into_response();
     }
@@ -355,10 +355,7 @@ pub async fn token_post_handler(
     body: Bytes,
 ) -> Response {
     let params = parse_token_params(&headers, &body);
-    let grant_type = params
-        .get("grant_type")
-        .map(String::as_str)
-        .unwrap_or("");
+    let grant_type = params.get("grant_type").map(String::as_str).unwrap_or("");
     if grant_type != "authorization_code" {
         return oauth_token_error(
             StatusCode::BAD_REQUEST,
@@ -649,7 +646,10 @@ async fn resolve_client_display_name(client_id: &str) -> String {
     if !resp.status().is_success() {
         return fallback;
     }
-    if resp.content_length().is_some_and(|n| n as usize > CIMD_MAX_BYTES) {
+    if resp
+        .content_length()
+        .is_some_and(|n| n as usize > CIMD_MAX_BYTES)
+    {
         return fallback;
     }
     let Ok(bytes) = resp.bytes().await else {

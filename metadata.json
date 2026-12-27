@@ -1,6 +1,6 @@
 {
   "name": "wire",
-  "description": "Ultra-fast, lightweight, always-on Rust MCP device controller & native desktop app (v3.0.0).",
+  "description": "Ultra-fast, lightweight, always-on Rust MCP device controller & native desktop app (v0.4.4).",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

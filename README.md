@@ -2,7 +2,7 @@
 
 **wire** is an ultra-fast, lightweight, always-on Rust MCP (Model Context Protocol) device controller designed to let AI assistants safely read, search, edit, inspect git state, run commands, and manage workspaces with minimal RAM and sub-10ms latency.
 
-This repository implements **wire v3.0.0 (Native Desktop Edition)** — 100% pure Rust featuring a native GPU-accelerated `eframe`/`egui` desktop Control Center (`wire-gui`), full CLI, and a single-file offline web dashboard embedded via `include_str!` with zero external CDNs, Node.js, or Electron bloat.
+This repository implements **wire v0.4.4 (Native Desktop Edition)** — 100% pure Rust featuring a native GPU-accelerated `eframe`/`egui` desktop Control Center (`wire-gui`), full CLI, and a single-file offline web dashboard embedded via `include_str!` with zero external CDNs, Node.js, or Electron bloat.
 
 ## One-Line Interactive Install
 
@@ -132,7 +132,7 @@ Pass your API key via `Authorization: Bearer wire_...` or `?access_token=wire_..
 
 ## Releases & CI
 
-Pushing a tag matching `v*` (e.g. `git tag v3.0.0 && git push --tags`) triggers `.github/workflows/release.yml` (Linux & Windows only), which builds optimized release archives for:
+Pushing a tag matching `v*` (e.g. `git tag v0.4.4 && git push --tags`) triggers `.github/workflows/release.yml` (Linux & Windows only), which builds optimized release archives for:
 - Linux: `wire-linux-amd64.tar.gz` and portable `wire-x86_64.AppImage` (`Terminal=false` for double-click GUI launch)
 - Windows: `wire-windows-amd64.zip`
 

@@ -150,7 +150,7 @@ impl TraceRecorder {
                 file_bytes,
             });
         }
-        out.sort_by(|a, b| b.last_timestamp.cmp(&a.last_timestamp));
+        out.sort_by_key(|a| std::cmp::Reverse(a.last_timestamp));
         Ok(out)
     }
 }

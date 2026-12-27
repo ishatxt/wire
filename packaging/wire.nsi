@@ -1,9 +1,9 @@
 ; Per-user Windows NSIS Setup Installer for wire
 ; Homepage: https://github.com/ishatxt/wire
-; Usage: makensis /DVERSION=3.1.0 /DBINARY_PATH=..\target\release\wire.exe /DOUT_FILE=..\dist\wire-windows-amd64-setup.exe packaging\wire.nsi
+; Usage: makensis /DVERSION=0.4.4 /DBINARY_PATH=..\target\release\wire.exe /DOUT_FILE=..\dist\wire-windows-amd64-setup.exe packaging\wire.nsi
 
 !ifndef VERSION
-  !define VERSION "3.1.0"
+  !define VERSION "0.4.4"
 !endif
 !ifndef BINARY_PATH
   !define BINARY_PATH "..\target\release\wire.exe"

@@ -57,6 +57,7 @@ pub struct AppState {
 }
 
 impl AppState {
+    #[cfg(test)]
     pub fn new(
         config: WireConfig,
         config_path: PathBuf,

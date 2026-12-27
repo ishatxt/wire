@@ -171,6 +171,9 @@ mod tests {
             escape_desktop_exec("/opt/my apps/wire.AppImage"),
             "\"/opt/my apps/wire.AppImage\""
         );
-        assert_eq!(escape_desktop_exec("/tmp/wire\nExec=evil"), "/tmp/wireExec=evil");
+        assert_eq!(
+            escape_desktop_exec("/tmp/wire\nExec=evil"),
+            "/tmp/wireExec=evil"
+        );
     }
 }

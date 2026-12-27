@@ -93,7 +93,11 @@ impl<S: Subscriber> Layer<S> for LogRingLayer {
         let mut visitor = MessageVisitor { buf: String::new() };
         event.record(&mut visitor);
         let ts = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
-        let line = format!("{ts} {level} {}: {}", event.metadata().target(), visitor.buf);
+        let line = format!(
+            "{ts} {level} {}: {}",
+            event.metadata().target(),
+            visitor.buf
+        );
         self.ring.push_sanitized(&line);
     }
 }
@@ -139,8 +143,14 @@ pub fn scrub_diagnostics(raw: &str) -> String {
 
     let rules = scrub_rules();
     let mut s = redact_secrets(raw, SensitiveMode::Strict);
-    s = rules.wire_key.replace_all(&s, "wire_[REDACTED]").into_owned();
-    s = rules.bearer.replace_all(&s, "Bearer [REDACTED]").into_owned();
+    s = rules
+        .wire_key
+        .replace_all(&s, "wire_[REDACTED]")
+        .into_owned();
+    s = rules
+        .bearer
+        .replace_all(&s, "Bearer [REDACTED]")
+        .into_owned();
     s = rules
         .webhook
         .replace_all(&s, "[REDACTED_WEBHOOK_URL]")
@@ -257,7 +267,10 @@ pub async fn build_diagnostics_report(state: &AppState) -> DiagnosticsReport {
         .map(|(slug, rc)| {
             let mode = if rc.read_only { "ro" } else { "rw" };
             let redacted_path = scrub_diagnostics(&rc.path.display().to_string());
-            format!("- `/mcp/d/{slug}` [{mode}, sandbox={}] -> `{redacted_path}`", rc.sandbox)
+            format!(
+                "- `/mcp/d/{slug}` [{mode}, sandbox={}] -> `{redacted_path}`",
+                rc.sandbox
+            )
         })
         .collect();
 
@@ -337,7 +350,11 @@ pub async fn build_diagnostics_report(state: &AppState) -> DiagnosticsReport {
     }
     if !non_ok_events.is_empty() {
         let _ = writeln!(md);
-        let _ = writeln!(md, "## Recent Non-OK Audit Events ({})", non_ok_events.len());
+        let _ = writeln!(
+            md,
+            "## Recent Non-OK Audit Events ({})",
+            non_ok_events.len()
+        );
         let _ = writeln!(md, "```text");
         for line in &non_ok_events {
             let _ = writeln!(md, "{line}");

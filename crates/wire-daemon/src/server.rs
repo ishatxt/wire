@@ -167,7 +167,8 @@ async fn mcp_node_handler(
     Query(query): Query<HashMap<String, String>>,
     Json(body): Json<Value>,
 ) -> Response {
-    if let Some(resp) = authorize_request(&state, &headers, &query, None, &format!("n/{node}")).await
+    if let Some(resp) =
+        authorize_request(&state, &headers, &query, None, &format!("n/{node}")).await
     {
         return resp;
     }

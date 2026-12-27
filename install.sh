@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ──────────────────────────────────────────────────────────────────────────
-#  wire v3.0.0 — Flagship Interactive Linux Installer
+#  wire v0.4.4 — Flagship Interactive Linux Installer
 #  Usage:
 #    curl -fsSL https://raw.githubusercontent.com/ishatxt/wire/main/install.sh | bash
 #    bash install.sh [--install | --update | --uninstall] [--appimage | --cli]
@@ -10,7 +10,7 @@ set -euo pipefail
 # ──────────────────────────────────────────────────────────────────────────
 
 REPO="${WIRE_REPO:-ishatxt/wire}"
-INSTALLER_VERSION="3.0.0"
+INSTALLER_VERSION="0.4.4"
 ACTION=""
 PREF_KIND=""
 
@@ -23,7 +23,7 @@ while [[ $# -gt 0 ]]; do
     --cli) PREF_KIND="cli" ;;
     --help|-h)
       cat <<'EOF'
-wire v3.0.0 Installer (Linux x86_64)
+wire v0.4.4 Installer (Linux x86_64)
 
 Usage:
   install.sh [--install | --update | --uninstall] [--appimage | --cli]

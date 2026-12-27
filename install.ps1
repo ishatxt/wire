@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Interactive installer, updater, and uninstaller for wire v3.0.0 on Windows.
+    Interactive installer, updater, and uninstaller for wire v0.4.4 on Windows.
 .EXAMPLE
     irm https://raw.githubusercontent.com/ishatxt/wire/main/install.ps1 | iex
 .EXAMPLE
@@ -16,7 +16,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$InstallerVersion = "3.0.0"
+$InstallerVersion = "0.4.4"
 
 function Write-Banner {
     Write-Host ""

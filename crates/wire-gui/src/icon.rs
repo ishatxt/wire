@@ -56,7 +56,8 @@ pub fn build_wire_icon_rgba() -> Vec<u8> {
                 let y = py as f32 + (sy as f32 + 0.5_f32) * inv_samples;
                 for sx in 0..samples {
                     let x = px as f32 + (sx as f32 + 0.5_f32) * inv_samples;
-                    let sdf = rounded_rect_sdf(x - 32.0_f32, y - 32.0_f32, 31.0_f32, 31.0_f32, 14.0_f32);
+                    let sdf =
+                        rounded_rect_sdf(x - 32.0_f32, y - 32.0_f32, 31.0_f32, 31.0_f32, 14.0_f32);
                     if sdf > 0.0_f32 {
                         continue;
                     }

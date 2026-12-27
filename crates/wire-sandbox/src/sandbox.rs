@@ -173,7 +173,7 @@ pub fn apply_pre_exec_sandbox(
         } else {
             vec!["Landlock LSM unsupported on this kernel; applied POSIX rlimits only".to_string()]
         };
-        return SandboxReport {
+        SandboxReport {
             enabled: true,
             enforced: true,
             mechanism: if has_ll {
@@ -182,7 +182,7 @@ pub fn apply_pre_exec_sandbox(
                 "rlimit-fallback".to_string()
             },
             warnings,
-        };
+        }
     }
 
     #[cfg(target_os = "macos")]
@@ -202,12 +202,12 @@ pub fn apply_pre_exec_sandbox(
                 Ok(())
             });
         }
-        return SandboxReport {
+        SandboxReport {
             enabled: true,
             enforced: true,
             mechanism: "pgid+rlimit".to_string(),
             warnings: Vec::new(),
-        };
+        }
     }
 
     #[cfg(target_os = "windows")]
