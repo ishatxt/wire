@@ -2,6 +2,7 @@
 
 mod admin;
 mod doctor;
+mod gpu;
 mod gui_host;
 mod metrics;
 mod notifier;
@@ -670,6 +671,7 @@ pub(crate) async fn serve_engine(
     let rx_notify = stop_tx.subscribe();
 
     let metrics_task = spawn_metrics_sampler(Arc::clone(&state), rx_metrics);
+    let gpu_task = state.gpu.spawn_updater(stop_tx.subscribe());
     let notify_task = spawn_notify_listener(Arc::clone(&state), rx_notify);
 
     let mcp_listener = NoDelayListener(mcp_listener);
@@ -714,6 +716,7 @@ pub(crate) async fn serve_engine(
 
     let (mcp_res, admin_res) = tokio::join!(mcp_task, admin_task);
     let _ = metrics_task.await;
+    let _ = gpu_task.await;
     let _ = notify_task.await;
     mcp_res.context("MCP server task panicked")??;
     admin_res.context("Admin server task panicked")??;

@@ -3,7 +3,7 @@ use crate::state::AppState;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        Path, State,
+        Path, Query, State,
     },
     http::{header, HeaderMap, StatusCode},
     response::{
@@ -98,6 +98,7 @@ pub fn build_admin_router(state: Arc<AppState>) -> Router {
         .route("/api/approvals/{id}/deny", post(approvals_deny_handler))
         .route("/api/mode", post(mode_handler))
         .route("/api/panic", post(panic_handler))
+        .route("/api/pick-folder", post(pick_folder_handler))
         .route("/api/index/stats", get(index_stats_handler))
         .route("/api/ws/shell/{slug}", get(ws_shell_handler))
         .route("/api/fleet", get(fleet_list_handler))
@@ -154,6 +155,7 @@ async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse 
     let delta_stats = state.delta.stats();
     let fleet_snap = state.fleet.snapshot().await;
     let sandbox_caps = detect_capabilities();
+    let gpu = state.gpu.snapshot();
     Json(json!({
         "name": "wire",
         "version": env!("CARGO_PKG_VERSION"),
@@ -173,6 +175,9 @@ async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse 
         "error_count": state.events.total_errors(),
         "avg_latency_ms": state.events.avg_latency_ms(),
         "process_ram_mb": process_ram_mb,
+        "gpu_percent": gpu.gpu_percent,
+        "gpu_name": gpu.gpu_name,
+        "gpu_temp_c": gpu.gpu_temp_c,
         "sensitive_mode": cfg.sensitive_mode,
         "guard_mode": guard_mode,
         "panic": state.auth.is_panic(),
@@ -189,8 +194,24 @@ async fn stats_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse 
     }))
 }
 
-async fn metrics_history_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let buckets = state.metrics.snapshot();
+#[derive(Deserialize, Default)]
+struct HistoryQuery {
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+async fn metrics_history_handler(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<HistoryQuery>,
+) -> impl IntoResponse {
+    let mut buckets = state.metrics.snapshot();
+    if let Some(limit) = query.limit {
+        let keep = limit.min(MAX_METRICS_BUCKETS);
+        if keep < buckets.len() {
+            let drop_n = buckets.len() - keep;
+            buckets.drain(0..drop_n);
+        }
+    }
     Json(json!({
         "buckets": buckets,
         "interval_secs": METRICS_SAMPLE_INTERVAL_SECS,
@@ -850,6 +871,50 @@ async fn panic_handler(
         .events
         .publish(WireEvent::PanicChanged { panic: next });
     Json(json!({ "panic": next })).into_response()
+}
+
+/// Open a native OS folder picker dialog.
+///
+/// Inside the desktop WebView shell, the request is dispatched to the main UI thread
+/// (required for GTK3 thread safety on Linux X11/Wayland). In standalone daemon mode,
+/// falls back to `spawn_blocking` when a graphical session is detected.
+async fn pick_folder_handler(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+
+    if let Some(picker) = state.folder_picker() {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        picker(tx);
+        return match rx.await {
+            Ok(path) => Json(json!({ "path": path })).into_response(),
+            Err(_) => Json(json!({ "path": Value::Null, "unavailable": true })).into_response(),
+        };
+    }
+
+    #[cfg(target_os = "linux")]
+    let has_display =
+        std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+    #[cfg(not(target_os = "linux"))]
+    let has_display = true;
+
+    if !has_display {
+        return Json(json!({ "path": Value::Null, "unavailable": true })).into_response();
+    }
+
+    let picked = tokio::task::spawn_blocking(|| {
+        rfd::FileDialog::new()
+            .set_title("Select Project Folder for wire")
+            .pick_folder()
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await;
+
+    match picked {
+        Ok(path) => Json(json!({ "path": path })).into_response(),
+        Err(_) => Json(json!({ "path": Value::Null, "unavailable": true })).into_response(),
+    }
 }
 
 // ---------------------------------------------------------------------------

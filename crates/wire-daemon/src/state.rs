@@ -1,3 +1,4 @@
+use crate::gpu::GpuMonitor;
 use crate::metrics::MetricsHistory;
 use crate::notifier::Notifier;
 use axum::body::Bytes;
@@ -5,7 +6,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
-use tokio::sync::RwLock;
+use tokio::sync::{oneshot, RwLock};
 use wire_auth::AuthStore;
 use wire_core::{
     default_config_dir, DeltaCache, EventBus, GuardController, UndoStore, WireConfig,
@@ -18,6 +19,9 @@ use wire_trace::TraceRecorder;
 use wire_tunnel::TunnelSupervisor;
 use wire_wasm::PluginManager;
 
+/// Callback invoked to open a native OS folder picker on the GUI main thread.
+pub type FolderPickerFn = Arc<dyn Fn(oneshot::Sender<Option<String>>) + Send + Sync>;
+
 pub struct AppState {
     pub config: RwLock<WireConfig>,
     pub config_path: PathBuf,
@@ -28,6 +32,7 @@ pub struct AppState {
     pub shells: Arc<WarmShellPool>,
     pub tasks: Arc<TaskManager>,
     pub system: SystemMonitor,
+    pub gpu: Arc<GpuMonitor>,
     pub metrics: Arc<MetricsHistory>,
     pub notifier: Notifier,
     pub tunnel: Arc<TunnelSupervisor>,
@@ -37,6 +42,7 @@ pub struct AppState {
     pub plugins: Arc<PluginManager>,
     pub tracer: Arc<TraceRecorder>,
     pub started_at: Instant,
+    folder_picker: std::sync::RwLock<Option<FolderPickerFn>>,
     tools_rw_bytes: RwLock<Option<Bytes>>,
     tools_ro_bytes: RwLock<Option<Bytes>>,
 }
@@ -59,6 +65,7 @@ impl AppState {
         let shells = Arc::new(WarmShellPool::new());
         let tasks = Arc::new(TaskManager::new(Arc::clone(&events)));
         let system = SystemMonitor::new();
+        let gpu = Arc::new(GpuMonitor::new());
         let metrics = Arc::new(MetricsHistory::new());
         let notifier = Notifier::new();
         let tunnel = Arc::new(TunnelSupervisor::new(
@@ -87,6 +94,7 @@ impl AppState {
             shells,
             tasks,
             system,
+            gpu,
             metrics,
             notifier,
             tunnel,
@@ -96,8 +104,25 @@ impl AppState {
             plugins,
             tracer,
             started_at: Instant::now(),
+            folder_picker: std::sync::RwLock::new(None),
             tools_rw_bytes: RwLock::new(None),
             tools_ro_bytes: RwLock::new(None),
+        }
+    }
+
+    /// Attach a desktop main-thread folder picker callback (used by `wire-gui`).
+    pub fn set_folder_picker(&self, picker: FolderPickerFn) {
+        match self.folder_picker.write() {
+            Ok(mut guard) => *guard = Some(picker),
+            Err(poisoned) => *poisoned.into_inner() = Some(picker),
+        }
+    }
+
+    /// Retrieve the attached main-thread folder picker callback, if running inside the desktop shell.
+    pub fn folder_picker(&self) -> Option<FolderPickerFn> {
+        match self.folder_picker.read() {
+            Ok(guard) => guard.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
         }
     }
 

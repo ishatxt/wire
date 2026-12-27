@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-pub const MAX_METRICS_BUCKETS: usize = 60;
+pub const MAX_METRICS_BUCKETS: usize = 720;
 pub const METRICS_SAMPLE_INTERVAL_SECS: u64 = 5;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -21,7 +21,7 @@ pub struct MetricBucket {
     pub total_errors: u64,
 }
 
-/// Bounded in-memory ring buffer storing the last 60 five-second telemetry buckets.
+/// Bounded in-memory ring buffer storing the last 720 five-second telemetry buckets (1 hour).
 #[derive(Debug)]
 pub struct MetricsHistory {
     buckets: Mutex<VecDeque<MetricBucket>>,
@@ -116,19 +116,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ring_buffer_caps_at_sixty_entries_oldest_evicted() {
+    fn ring_buffer_caps_at_max_buckets_oldest_evicted() {
         let history = MetricsHistory::new();
-        for i in 0..85u64 {
+        let total = (MAX_METRICS_BUCKETS + 25) as u64;
+        for i in 0..total {
             history.record_sample(i * 2, i, 1.5, 12.0, 2048.0, 4.8, 1);
         }
         assert_eq!(history.len(), MAX_METRICS_BUCKETS);
         let snap = history.snapshot();
-        assert_eq!(snap.len(), 60);
+        assert_eq!(snap.len(), MAX_METRICS_BUCKETS);
         // Oldest 25 entries (0..25) were evicted, so first remaining has total_requests == 25 * 2.
         assert_eq!(snap.first().unwrap().total_requests, 50);
-        assert_eq!(snap.last().unwrap().total_requests, 168);
+        assert_eq!(snap.last().unwrap().total_requests, (total - 1) * 2);
         assert_eq!(snap.last().unwrap().requests_count, 2);
-        assert_eq!(snap.last().unwrap().total_errors, 84);
+        assert_eq!(snap.last().unwrap().total_errors, total - 1);
         assert_eq!(snap.last().unwrap().error_count, 1);
     }
 }
