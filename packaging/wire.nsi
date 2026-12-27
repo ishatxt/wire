@@ -17,8 +17,12 @@
 !define APP_PUBLISHER "ishatxt"
 !define APP_URL "https://github.com/ishatxt/wire"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\wire"
-!define HWND_BROADCAST 0xFFFF
-!define WM_SETTINGCHANGE 0x001A
+!ifndef HWND_BROADCAST
+  !define HWND_BROADCAST 0xFFFF
+!endif
+!ifndef WM_SETTINGCHANGE
+  !define WM_SETTINGCHANGE 0x001A
+!endif
 
 Unicode true
 SetCompressor /SOLID lzma
