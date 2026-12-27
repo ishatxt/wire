@@ -5347,7 +5347,7 @@ dependencies = [
 
 [[package]]
 name = "wire-auth"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -5366,7 +5366,7 @@ dependencies = [
 
 [[package]]
 name = "wire-core"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "blake3",
  "chrono",
@@ -5385,7 +5385,7 @@ dependencies = [
 
 [[package]]
 name = "wire-daemon"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "anyhow",
  "axum",
@@ -5430,7 +5430,7 @@ dependencies = [
 
 [[package]]
 name = "wire-gui"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "gtk",
  "rfd",
@@ -5446,7 +5446,7 @@ dependencies = [
 
 [[package]]
 name = "wire-index"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "ignore",
  "notify",
@@ -5460,7 +5460,7 @@ dependencies = [
 
 [[package]]
 name = "wire-mesh"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5481,7 +5481,7 @@ dependencies = [
 
 [[package]]
 name = "wire-sandbox"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "landlock",
  "libc",
@@ -5493,7 +5493,7 @@ dependencies = [
 
 [[package]]
 name = "wire-tools"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "arboard",
  "chrono",
@@ -5514,7 +5514,7 @@ dependencies = [
 
 [[package]]
 name = "wire-trace"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5526,7 +5526,7 @@ dependencies = [
 
 [[package]]
 name = "wire-tunnel"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "regex",
  "serde",
@@ -5539,7 +5539,7 @@ dependencies = [
 
 [[package]]
 name = "wire-wasm"
-version = "0.4.4"
+version = "0.4.6"
 dependencies = [
  "anyhow",
  "serde",
