@@ -1,0 +1,39 @@
+name = "Graphite Dark"
+is_dark = true
+
+[colors]
+background_primary = "#1c1c1c"
+background_secondary = "#282828"
+ribbon_background = "#212121"
+tab_bar_background = "#232323"
+surface_elevated = "#2e2e2e"
+bg_active_item = "#323232"
+border = "#333333"
+border_subtle = "#3f3f3f"
+base_40 = "#555555"
+text_primary = "#dadada"
+text_secondary = "#b3b3b3"
+text_muted = "#999999"
+text_faint = "#666666"
+accent = "#7c3aed"
+accent_bright = "#a882ff"
+selection = "#7c3aed"
+callout_info = "#027aff"
+callout_warning = "#e9973f"
+callout_tip = "#44cf6e"
+danger = "#fb464c"
+red = "#fb464c"
+orange = "#e9973f"
+yellow = "#e0de71"
+green = "#44cf6e"
+cyan = "#53dfdd"
+blue = "#027aff"
+purple = "#a882ff"
+pink = "#fa99cd"
+
+[metrics]
+font_size = 16.0
+mono_font_size = 14.0
+line_width = 700.0
+border_radius = 6.0
+sidebar_spacing = 4.0

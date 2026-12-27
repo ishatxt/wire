@@ -565,27 +565,27 @@ dialog[open] { animation: pop 320ms var(--spring); } dialog[open]::backdrop { an
 /* ── Opening sequence ─────────────────────────────────────────────────── */
 #boot { display: none; }
 .booting #boot { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; cursor: pointer; }
-.boot-veil { position: absolute; inset: 0; background: #050506; animation: veil 560ms cubic-bezier(0.5, 0, 0.2, 1) 790ms both; }
+.boot-veil { position: absolute; inset: 0; background: #050506; animation: veil 840ms cubic-bezier(0.5, 0, 0.2, 1) 1185ms both; }
 @keyframes veil { to { opacity: 0; } }
-.boot-dots { position: absolute; left: 50%; top: 50%; width: 846px; height: 846px; margin: -423px; will-change: transform, opacity; background: radial-gradient(circle, rgba(255, 255, 255, 0.34) 1px, transparent 1.6px) center / 18px 18px; mask: radial-gradient(closest-side, #000, transparent); -webkit-mask: radial-gradient(closest-side, #000, transparent); animation: dots-in 700ms var(--spring) both, veil 400ms ease-in 760ms forwards; }
+.boot-dots { position: absolute; left: 50%; top: 50%; width: 846px; height: 846px; margin: -423px; will-change: transform, opacity; background: radial-gradient(circle, rgba(255, 255, 255, 0.34) 1px, transparent 1.6px) center / 18px 18px; mask: radial-gradient(closest-side, #000, transparent); -webkit-mask: radial-gradient(closest-side, #000, transparent); animation: dots-in 1050ms var(--spring) both, veil 600ms ease-in 1140ms forwards; }
 @keyframes dots-in { from { opacity: 0; transform: scale(1.12); } to { opacity: 0.75; } }
-.boot-stage { position: relative; width: 132px; height: 132px; margin-top: -34px; will-change: transform, opacity, filter; animation: through 600ms cubic-bezier(0.55, 0, 0.2, 1) 750ms both; }
+.boot-stage { position: relative; width: 132px; height: 132px; margin-top: -34px; will-change: transform, opacity, filter; animation: through 900ms cubic-bezier(0.55, 0, 0.2, 1) 1125ms both; }
 @keyframes through { to { transform: scale(2.8); opacity: 0; filter: blur(18px); } }
 .boot-stage svg { width: 100%; height: 100%; overflow: visible; }
-.boot-stage .trace { stroke: #A9A9B4; animation: trace 350ms var(--spring) 30ms both; }
-.boot-stage .lit { stroke: #fff; animation: light-up 380ms cubic-bezier(0.4, 0, 0.3, 1) 370ms both; }
+.boot-stage .trace { stroke: #A9A9B4; animation: trace 525ms var(--spring) 45ms both; }
+.boot-stage .lit { stroke: #fff; animation: light-up 570ms cubic-bezier(0.4, 0, 0.3, 1) 555ms both; }
 @keyframes light-up { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% -10% -10% 0); } }
-.boot-stage .node { transform-origin: 52px 15.5px; animation: ignite 300ms cubic-bezier(0.3, 1.5, 0.5, 1) 350ms both; }
+.boot-stage .node { transform-origin: 52px 15.5px; animation: ignite 450ms cubic-bezier(0.3, 1.5, 0.5, 1) 525ms both; }
 @keyframes ignite { from { opacity: 0; transform: scale(0.2); } }
-.boot-halo { position: absolute; left: 81.25%; top: 24.2%; width: 150px; height: 150px; margin: -75px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0 4%, rgba(242, 181, 212, 0.5) 13%, rgba(232, 162, 198, 0.16) 36%, transparent 66%); animation: halo 420ms var(--spring) 350ms both; }
+.boot-halo { position: absolute; left: 81.25%; top: 24.2%; width: 150px; height: 150px; margin: -75px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0 4%, rgba(242, 181, 212, 0.5) 13%, rgba(232, 162, 198, 0.16) 36%, transparent 66%); animation: halo 630ms var(--spring) 525ms both; }
 @keyframes halo { 0% { opacity: 0; transform: scale(0.2); } 45% { opacity: 1; transform: scale(1.12); } 100% { opacity: 0.55; transform: scale(0.84); } }
-.boot-beam { position: absolute; top: 50%; left: 50%; width: 230px; height: 2px; margin: -1px 0 0 -115px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(242, 181, 212, 0.75) 60%, #fff 92%, transparent); box-shadow: 0 0 22px 2px rgba(242, 181, 212, 0.4); animation: beam 420ms cubic-bezier(0.4, 0, 0.3, 1) 340ms both; }
+.boot-beam { position: absolute; top: 50%; left: 50%; width: 230px; height: 2px; margin: -1px 0 0 -115px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(242, 181, 212, 0.75) 60%, #fff 92%, transparent); box-shadow: 0 0 22px 2px rgba(242, 181, 212, 0.4); animation: beam 630ms cubic-bezier(0.4, 0, 0.3, 1) 510ms both; }
 @keyframes beam { 0% { transform: translateX(-190px) scaleX(0.4); opacity: 0; } 25%, 70% { opacity: 1; } 100% { transform: translateX(210px) scaleX(0.7); opacity: 0; } }
-.boot-line { position: absolute; top: calc(50% + 74px); left: 0; right: 0; text-align: center; font: 500 12px var(--mono); letter-spacing: 0.14em; color: #B9B9C4; animation: veil 200ms ease-in 800ms forwards; }
-.boot-line span { display: inline-block; animation: type 300ms steps(28) 380ms both; }
+.boot-line { position: absolute; top: calc(50% + 74px); left: 0; right: 0; text-align: center; font: 500 12px var(--mono); letter-spacing: 0.14em; color: #B9B9C4; animation: veil 300ms ease-in 1200ms forwards; }
+.boot-line span { display: inline-block; animation: type 450ms steps(28) 570ms both; }
 .boot-line b { font-weight: 500; color: #F2B5D4; }
 @keyframes type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-.booting [data-in] { animation: rise 380ms var(--spring) calc(950ms + var(--n, 0) * 45ms) both; }
+.booting [data-in] { animation: rise 570ms var(--spring) calc(1425ms + var(--n, 0) * 67ms) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .boot-out #boot { pointer-events: none; opacity: 0; transition: opacity 160ms; }
 
@@ -640,11 +640,6 @@ dialog[open] { animation: pop 320ms var(--spring); } dialog[open]::backdrop { an
 [data-theme="light"] .tile, [data-theme="light"] .term { background: #0D0D11; }
 
 #notices .notice { margin-bottom: 16px; }
-#updatePill { cursor: pointer; border: 1px solid rgba(242,181,212,0.34); background: var(--mauve); color: var(--pearl-ink); backdrop-filter: blur(12px); transition: transform .14s ease, box-shadow .18s ease; }
-#updatePill:hover { box-shadow: 0 0 0 3px var(--mauve); }
-#updatePill:active { transform: scale(.96); }
-#updateDlg .upd-body { padding: 0 24px 20px; display: grid; gap: 12px; }
-#updateDlg .upd-notes { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; }
 h1:focus { outline: none; }
 </style>
 </head>
@@ -706,7 +701,7 @@ h1:focus { outline: none; }
     <nav class="nav scroll" id="nav"></nav>
     <div class="heart">
       <dl>
-        <dt><span id="hbVer">wire v0.4.4</span></dt><dd id="hbState"><span class="muted">connecting</span></dd>
+        <dt><span id="hbVer">wire v3.0.0</span></dt><dd id="hbState"><span class="muted">connecting</span></dd>
         <dt>Memory</dt><dd id="hbRss">–</dd>
       </dl>
       <button class="panic" data-act="panic" id="panicBtn" title="Block every AI request now"><svg class="i"><use href="#i-warn"/></svg><span id="panicLabel">PANIC LOCK</span></button>
@@ -730,7 +725,6 @@ h1:focus { outline: none; }
         <button data-guard="turbo" aria-pressed="false" title="AI edits and commands run immediately">Turbo</button>
         <button data-guard="guarded" aria-pressed="false" title="AI edits and commands wait for your approval">Guarded</button>
       </div>
-      <button type="button" class="pill pearl" id="updatePill" data-act="open-update" hidden>Update Available</button>
       <button class="icon-btn" data-act="bell" aria-label="Pending approvals" id="bell"><svg class="i" style="width:18px;height:18px"><use href="#i-bell"/></svg><span class="badge" id="bellN" hidden>0</span></button>
     </header>
 
@@ -796,7 +790,7 @@ h1:focus { outline: none; }
       <section class="view" id="v-routes">
         <div class="page"><div><h1>Repo Jails</h1><p>Folders your AI tools are allowed to use. A key scoped to a jail can't read or write anything outside it.</p></div><button class="btn solid" data-act="toggle-form" data-form="routeForm"><svg class="i"><use href="#i-plus"/></svg>Add folder</button></div>
         <article class="card" id="routeForm" hidden><form class="form" data-form-name="route">
-          <div class="field s6"><label for="rPath">Folder path</label><div class="row" style="flex-wrap:nowrap"><input class="input mono" id="rPath" name="path" placeholder="/home/you/projects/my-app" required autocomplete="off" spellcheck="false" style="flex:1;min-width:0"><button type="button" class="btn" data-act="pick-folder" title="Choose a folder on this computer"><svg class="i"><use href="#i-folder"/></svg>Browse</button></div></div>
+          <div class="field s6"><label for="rPath">Folder path</label><input class="input mono" id="rPath" name="path" placeholder="/home/you/projects/my-app" required autocomplete="off" spellcheck="false"></div>
           <div class="field s3"><label for="rSlug">Short name</label><input class="input mono" id="rSlug" name="slug" placeholder="my-app" pattern="[A-Za-z0-9_\-]{1,64}" title="Letters, digits, - or _" required autocomplete="off" spellcheck="false"></div>
           <div class="field s3"><label for="rDesc">Note (optional)</label><input class="input" id="rDesc" name="description" autocomplete="off"></div>
           <div class="row s12" style="justify-content:space-between"><label class="check"><input type="checkbox" name="read_only">Read-only: AI can look but not change anything</label><button class="btn solid">Add folder</button></div>
@@ -852,7 +846,7 @@ h1:focus { outline: none; }
             <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn solid" id="tunApply">Apply</button></div>
           </form>
         </article>
-        <article class="card"><div class="head"><div><h2>Connect your AI</h2><p>Start with web &amp; mobile chats (Claude.ai, ChatGPT Web) or local CLI &amp; editor tools.</p></div></div><div class="stack" data-connect></div></article>
+        <article class="card"><div class="head"><div><h2>Connect a client</h2><p>Paste this into the AI tool you use.</p></div></div><div class="stack" data-connect></div></article>
       </section>
 
       <!-- Plugins -->
@@ -903,17 +897,13 @@ h1:focus { outline: none; }
           <article class="card"><h2>Appearance</h2><div class="lines" style="margin-top:8px">
             <div class="line"><div>Theme<small>Dot-matrix displays stay dark in both</small></div><div class="seg small" data-seg="theme" role="group" aria-label="Theme"><i class="thumb"></i><button data-theme-set="dark" aria-pressed="true">Dark</button><button data-theme-set="light" aria-pressed="false">Light</button></div></div>
             <div class="line"><div>Opening animation<small>Plays once each time you open a new tab</small></div><button class="switch" role="switch" id="introSw" data-act="intro-toggle" aria-label="Play opening animation"></button></div>
-            <div class="line"><div>Watch it again</div><button class="btn sm" data-act="replay-intro"><svg class="i"><use href="#i-play"/></svg>Replay intro</button></div>
-            <div class="line"><div>Diagnostics report<small>Redacted Markdown summary for bug reports</small></div><button class="btn sm" data-act="copy-diagnostics"><svg class="i"><use href="#i-copy"/></svg>Copy Diagnostics</button></div></div></article>
+            <div class="line"><div>Watch it again</div><button class="btn sm" data-act="replay-intro"><svg class="i"><use href="#i-play"/></svg>Replay intro</button></div></div></article>
           <article class="card"><h2>Safety</h2><div class="lines" style="margin-top:8px">
             <div class="line"><div>Guarded mode<small>AI edits and commands wait for you to approve them</small></div><button class="switch" role="switch" data-act="guard-toggle" data-guard-switch aria-label="Guarded mode"></button></div>
-            <div class="line"><div>Desktop Popup Notifications<small>OS alert when Guarded mode pauses an AI action</small></div><button class="switch" role="switch" id="desktopNotSw" data-act="desktop-notify-toggle" aria-label="Desktop Popup Notifications"></button></div>
-            <div class="line"><div>Launch wire on System Startup<small>Starts silently in your system tray on sign-in</small></div><button class="switch" role="switch" id="autostartSw" data-act="autostart-toggle" aria-label="Launch wire on System Startup"></button></div>
             <div class="line"><div>Panic Lock<small>Blocks every AI request and stops running tasks</small></div><button class="switch red" role="switch" data-act="panic" data-panic-switch aria-label="Panic Lock"></button></div>
             <div class="line"><div>Sandbox<small id="sandboxNote"></small></div><span class="pill" id="sandboxPill"></span></div></div></article>
           <article class="card"><h2>This install</h2><dl class="facts" id="about" style="margin-top:14px"></dl></article>
           <article class="card"><h2>Help</h2><div class="lines" style="margin-top:8px">
-            <div class="line"><div>Updates<small id="updHint">Check GitHub Releases for a newer version</small></div><button class="btn sm" data-act="check-update">Check for updates</button></div>
             <div class="line"><div>Setup Guide<small>Folders, keys and client configs</small></div><a class="btn sm" href="#guide">Open</a></div>
             <div class="line"><div>Source and issues<small>github.com/ishatxt/wire</small></div><a class="btn sm" href="https://github.com/ishatxt/wire" target="_blank" rel="noopener">GitHub<svg class="i"><use href="#i-out"/></svg></a></div>
             <div class="line"><div>Website<small>ishatxt.github.io/wire</small></div><a class="btn sm" href="https://ishatxt.github.io/wire" target="_blank" rel="noopener">Visit<svg class="i"><use href="#i-out"/></svg></a></div>
@@ -933,15 +923,6 @@ h1:focus { outline: none; }
 <dialog id="cmdk" aria-label="Command palette"><div class="sheet">
   <div class="cmd-in"><svg class="i"><use href="#i-search"/></svg><input id="cmdQ" role="combobox" aria-expanded="true" aria-controls="cmdList" aria-label="Search pages and actions" placeholder="Search pages and actions" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
   <div class="cmd-list scroll" id="cmdList" role="listbox" aria-label="Results"></div>
-</div></dialog>
-
-<dialog id="updateDlg" aria-labelledby="updT"><div class="sheet">
-  <div class="welcome"><svg class="mark" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M12 10V40L20 48L32 36L44 48L52 40V28" stroke="currentColor" stroke-width="8" stroke-miterlimit="8"/><circle class="node" cx="52" cy="15.5" r="5.5" fill="var(--pearl)"/></svg><div><h1 id="updT">Update available</h1><p id="updDelta">A newer version of wire is ready.</p></div><button class="icon-btn" data-act="update-close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
-  <div class="upd-body">
-    <pre class="code scroll upd-notes" id="updNotes"></pre>
-    <p class="muted" id="updStatus" style="margin:0;font-size:12.5px">Verified against SHA-256 checksums before replacing the binary.</p>
-  </div>
-  <div class="sheet-foot"><a class="btn" id="updLink" href="https://github.com/ishatxt/wire/releases" target="_blank" rel="noopener">GitHub Release<svg class="i"><use href="#i-out"/></svg></a><button class="btn solid" id="updApplyBtn" data-act="update-apply">Update &amp; Restart</button></div>
 </div></dialog>
 
 <div class="hover-tip tip" id="hoverTip"></div>
@@ -991,14 +972,13 @@ const MAX_ROWS = 100;
 const HOUR_BUCKETS = 720;
 const state = {
   online: null, view: '', mode: 'overview', feed: 'all', query: '',
-  stats: { version: '0.4.4', mcp_port: 55555, guard_mode: null, panic: false },
+  stats: { version: '3.0.0', mcp_port: 55555, guard_mode: null, panic: false },
   system: {}, buckets: [], bucketSecs: 5,
   routes: [], keys: [], tasks: [], undo: [], approvals: [], events: [],
   fleet: { nodes: [] }, plugins: [], traces: [], trace: null, spans: [],
-  tunnel: { mode: 'local', state: 'local' }, tunnelDraft: null, notify: { desktop_notifications: true },
-  autostart: { enabled: false, supported: true }, update: null,
+  tunnel: { mode: 'local', state: 'local' }, tunnelDraft: null, notify: {},
   loaded: new Set(),
-  conn: { client: 'claude-web', slug: null, key: '' },
+  conn: { client: 'gemini', slug: null, key: '' },
   term: { ws: null, slug: 'global', mine: false },
 };
 
@@ -1743,7 +1723,6 @@ function renderScopes() {
 /* ── Tunnel, alerts, client configs ───────────────────────────────────── */
 const baseUrl = () => (state.tunnel.public_url || `http://${location.hostname || '127.0.0.1'}:${state.stats.mcp_port}`).replace(/\/$/, '');
 const endpoint = (slug) => `${baseUrl()}/mcp${slug ? `/d/${slug}` : ''}`;
-const publicEndpoint = (slug) => `${(state.tunnel.public_url || 'https://<tunnel>').replace(/\/$/, '')}/mcp${slug ? `/d/${slug}` : '/d/<slug>'}`;
 function renderTunnel() {
   const t = state.tunnel, live = t.state === 'online', broken = t.state === 'error' || t.state === 'missing_binary';
   const words = { local: 'Local', starting: 'Starting', online: 'Public', restarting: 'Reconnecting', missing_binary: 'Tool not installed', error: 'Failed' };
@@ -1772,63 +1751,31 @@ function renderNotify() {
   text('notHint', n.configured ? `Sending to ${n.webhook_masked} (the full address is stored encrypted)` : 'Works with ntfy.sh, Discord, Slack or any address that accepts JSON.');
   $('nApr').setAttribute('aria-checked', String(!!n.notify_on_approval));
   $('nPan').setAttribute('aria-checked', String(!!n.notify_on_panic));
-  const dsw = $('desktopNotSw');
-  if (dsw) dsw.setAttribute('aria-checked', String(n.desktop_notifications !== false));
   $('notClear').hidden = !n.configured;
 }
-function renderAutostart() {
-  const sw = $('autostartSw');
-  if (!sw) return;
-  sw.setAttribute('aria-checked', String(!!state.autostart?.enabled));
-  sw.disabled = state.autostart?.supported === false;
-}
-function renderUpdate() {
-  const u = state.update;
-  const pill = $('updatePill');
-  if (pill) {
-    const avail = !!(u && u.update_available);
-    pill.hidden = !avail;
-    if (avail) text('updatePill', `v${u.latest} Available · Update`);
-  }
-  if ($('updHint')) {
-    if (u && u.update_available) text('updHint', `v${u.latest} available (current v${u.current})`);
-    else if (u) text('updHint', `Up to date on v${u.current}`);
-  }
-}
-const WEB_TUNNEL_NOTE = 'Web AIs require a public HTTPS URL — turn on Cloudflare Quick Tunnel (1 click) in the <a href="#tunnels" data-act="guide-close" style="text-decoration:underline;text-underline-offset:2px">Tunnels</a> tab if you are currently on Local Only.';
 const CLIENTS = {
-  'claude-web': ['Claude.ai (Web & Mobile)', '<b>Step 1:</b> Settings → Connectors → Add Custom Connector. <b>Step 2:</b> Paste this HTTPS URL + Bearer Token', (u, k) => `URL:   ${u}\nToken: Bearer ${k}`, true],
-  'chatgpt-web': ['ChatGPT (Web)', '<b>Step 1:</b> Plugins → + Add Custom MCP Server. <b>Step 2:</b> Paste this HTTPS URL + Auth Token', (u, k) => `URL:   ${u}\nToken: Bearer ${k}`, true],
-  'cli': ['Claude Code / Gemini CLI', 'Run Claude Code in a terminal, or add the JSON to <code>~/.gemini/settings.json</code>', (u, k) => `# Claude Code\nclaude mcp add --transport http wire ${u} \\\n  --header "Authorization: Bearer ${k}"\n\n# Gemini CLI (~/.gemini/settings.json)\n${JSON.stringify({ mcpServers: { wire: { httpUrl: u, headers: { Authorization: `Bearer ${k}` } } } }, null, 2)}`, false],
-  'cursor-windsurf': ['Cursor / Windsurf', 'Add to <code>~/.cursor/mcp.json</code> or Windsurf MCP config', (u, k) => JSON.stringify({ mcpServers: { wire: { url: u, headers: { Authorization: `Bearer ${k}` } } } }, null, 2), false],
-  curl: ['cURL', 'Run in a terminal to test the connection', (u, k) => `curl -sS -X POST "${u}" \\\n  -H "Authorization: Bearer ${k}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`, false],
-  url: ['URL only', 'For tools that accept just one address. Treat it like a password', (u, k) => `${u}?access_token=${encodeURIComponent(k)}`, false],
+  gemini: ['Gemini CLI', 'Add to <code>~/.gemini/settings.json</code>', (u, k) => JSON.stringify({ mcpServers: { wire: { httpUrl: u, headers: { Authorization: `Bearer ${k}` } } } }, null, 2)],
+  code: ['Claude Code', 'Run in a terminal', (u, k) => `claude mcp add --transport http wire ${u} \\\n  --header "Authorization: Bearer ${k}"`],
+  desktop: ['Claude Desktop', 'Add to <code>claude_desktop_config.json</code>, then restart Claude. Needs Node.js on that computer', (u, k) => JSON.stringify({ mcpServers: { wire: { command: 'npx', args: ['-y', 'mcp-remote', u, '--header', 'Authorization:${WIRE_AUTH}'], env: { WIRE_AUTH: `Bearer ${k}` } } } }, null, 2)],
+  cursor: ['Cursor', 'Add to <code>~/.cursor/mcp.json</code>', (u, k) => JSON.stringify({ mcpServers: { wire: { url: u, headers: { Authorization: `Bearer ${k}` } } } }, null, 2)],
+  curl: ['cURL', 'Run in a terminal to test the connection', (u, k) => `curl -sS -X POST "${u}" \\\n  -H "Authorization: Bearer ${k}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`],
+  url: ['URL only', 'For tools that accept just one address. Treat it like a password', (u, k) => `${u}?access_token=${encodeURIComponent(k)}`],
 };
-const snippet = () => {
-  const entry = CLIENTS[state.conn.client] || CLIENTS['claude-web'];
-  const targetUrl = entry[3] ? publicEndpoint(state.conn.slug) : endpoint(state.conn.slug);
-  return entry[2](targetUrl, state.conn.key || 'YOUR_WIRE_KEY');
-};
+const snippet = () => CLIENTS[state.conn.client][2](endpoint(state.conn.slug), state.conn.key || 'YOUR_WIRE_KEY');
 function renderConnect(el) {
   const uid = el.closest('dialog, .step') ? 'g' : 't';
-  el.innerHTML = `<div class="form"><div class="field s6"><label for="cs${uid}">Folder</label><select class="input" id="cs${uid}" data-conn="slug">${state.routes.map((r) => `<option value="${esc(r.slug)}">${esc(r.slug)}</option>`).join('')}<option value="">Everything (needs an unrestricted key)</option></select></div><div class="field s6"><label for="ck${uid}">Key</label><input class="input mono" id="ck${uid}" data-conn="key" placeholder="Paste a key to fill it in" autocomplete="off" spellcheck="false"></div></div><div class="tabs scroll" data-seg role="tablist" aria-label="AI client" style="overflow-y:hidden"><i class="thumb"></i>${Object.entries(CLIENTS).map(([id, [name]]) => `<button role="tab" data-client="${id}" style="white-space:nowrap">${name}</button>`).join('')}</div><p class="muted" data-part="where" style="font-size:12.5px"></p><div class="snip"><pre class="code scroll" data-part="code" tabindex="0"></pre><button class="btn sm" data-act="copy-snippet" type="button">${icon('copy')}Copy</button></div><p class="muted" data-part="webnote" style="font-size:12px" hidden></p>`;
+  el.innerHTML = `<div class="form"><div class="field s6"><label for="cs${uid}">Folder</label><select class="input" id="cs${uid}" data-conn="slug">${state.routes.map((r) => `<option value="${esc(r.slug)}">${esc(r.slug)}</option>`).join('')}<option value="">Everything (needs an unrestricted key)</option></select></div><div class="field s6"><label for="ck${uid}">Key</label><input class="input mono" id="ck${uid}" data-conn="key" placeholder="Paste a key to fill it in" autocomplete="off" spellcheck="false"></div></div><div class="tabs scroll" data-seg role="tablist" aria-label="AI client" style="overflow-y:hidden"><i class="thumb"></i>${Object.entries(CLIENTS).map(([id, [name]]) => `<button role="tab" data-client="${id}" style="white-space:nowrap">${name}</button>`).join('')}</div><p class="muted" data-part="where" style="font-size:12.5px"></p><div class="snip"><pre class="code scroll" data-part="code" tabindex="0"></pre><button class="btn sm" data-act="copy-snippet" type="button">${icon('copy')}Copy</button></div>`;
   renderSnippet(el);
 }
 function renderSnippet(el) {
   if (!el.children.length) return;
   const c = state.conn;
-  const entry = CLIENTS[c.client] || CLIENTS['claude-web'];
   el.querySelector('[data-conn="slug"]').value = c.slug ?? '';
   const key = el.querySelector('[data-conn="key"]');
   if (key !== document.activeElement) key.value = c.key;
   $$('[data-client]', el).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.client === c.client)));
-  el.querySelector('[data-part="where"]').innerHTML = `${entry[1]}.`;
+  el.querySelector('[data-part="where"]').innerHTML = `${CLIENTS[c.client][1]}.`;
   el.querySelector('[data-part="code"]').innerHTML = paint(snippet()).replace(/YOUR_WIRE_KEY/g, '<span class="pearl">YOUR_WIRE_KEY</span>');
-  const note = el.querySelector('[data-part="webnote"]');
-  if (note) {
-    note.hidden = !entry[3];
-    if (entry[3]) note.innerHTML = WEB_TUNNEL_NOTE;
-  }
   slide(el.querySelector('[data-seg]'));
 }
 
@@ -1909,7 +1856,7 @@ const guide = (() => {
   const steps = [
     ['folder', 'Choose a folder', `<p>Pick one project folder. A key made for it can read, search and edit there, and nowhere else.</p><div data-part="have" class="row"></div><form class="form" data-form-name="route"><div class="field s6"><label for="gPath">Folder path</label><input class="input mono" id="gPath" name="path" placeholder="/home/you/projects/my-app" required autocomplete="off" spellcheck="false"></div><div class="field s4"><label for="gSlug">Short name</label><input class="input mono" id="gSlug" name="slug" placeholder="my-app" pattern="[A-Za-z0-9_\\-]{1,64}" title="Letters, digits, - or _" required autocomplete="off" spellcheck="false"></div><button class="btn solid s2" style="height:38px">Add</button></form>`],
     ['key', 'Create a key', `<p data-part="keyNote"></p><div class="row"><button class="btn solid" data-act="guide-key" type="button">Create key</button><span class="muted" data-part="keyHave"></span></div><div class="reveal" data-part="keyBox" hidden><div style="flex:1;min-width:0"><small class="muted">Copy it now. It won't be shown again.</small><br><code data-part="keyVal"></code></div><button class="btn sm solid" type="button" data-act="copy-key">Copy</button></div>`],
-    ['client', 'Connect your AI', '<p>Link Claude.ai or ChatGPT Web over your HTTPS tunnel, or copy a config for Claude Code, Gemini CLI, Cursor &amp; Windsurf. The step completes when the first call arrives.</p><div class="stack" data-connect></div>'],
+    ['client', 'Connect your AI', '<p>Choose the tool you use and paste this in. The step completes when the first call arrives.</p><div class="stack" data-connect></div>'],
     ['safety', 'Turn on safety', '<div class="lines"><div class="line"><div>Guarded mode<small>AI edits and commands wait here until you approve them. After 60 seconds they are denied.</small></div><button type="button" class="switch" role="switch" data-act="guard-toggle" data-guard-switch aria-label="Guarded mode"></button></div><div class="line"><div>Time-Travel Undo<small>Always on. wire keeps the previous version of every file an AI changes.</small></div><a class="btn sm" href="#undo" data-act="guide-close">See snapshots</a></div><div class="line"><div>Panic Lock<small>Refuses all AI requests at once. Use it when something looks wrong.</small></div><button type="button" class="switch red" role="switch" data-act="panic" data-panic-switch aria-label="Panic Lock"></button></div></div>'],
   ];
   const el = document.createElement('ol');
@@ -1973,8 +1920,6 @@ const load = {
   async events() { state.events = (await api('/api/events/recent')).events || []; ecg.trace = []; renderFeed(); renderDist(); renderStats(); },
   async tunnel() { state.tunnel = await api('/api/tunnel'); renderTunnel(); },
   async notify() { state.notify = await api('/api/notify'); renderNotify(); },
-  async autostart() { state.autostart = await api('/api/settings/autostart'); renderAutostart(); },
-  async update(force) { state.update = await api(`/api/update/status${force ? '?refresh=1' : ''}`); renderUpdate(); },
   async fleet() { state.fleet = await api('/api/fleet'); state.stats.fleet = { online_count: state.fleet.online_count, total_count: state.fleet.total_count }; renderFleet(); renderStats(); },
   async plugins() { state.plugins = (await api('/api/plugins')).plugins || []; renderPlugins(); },
   async traces() {
@@ -1991,7 +1936,7 @@ async function openTrace(id) {
   $('replayOut').innerHTML = '';
   renderTraces(); renderFlame();
 }
-const reloadAll = () => quietly('stats', 'history', 'system', 'routes', 'keys', 'tasks', 'undo', 'approvals', 'events', 'tunnel', 'notify', 'autostart', 'update', 'fleet', 'plugins', 'traces');
+const reloadAll = () => quietly('stats', 'history', 'system', 'routes', 'keys', 'tasks', 'undo', 'approvals', 'events', 'tunnel', 'notify', 'fleet', 'plugins', 'traces');
 /** The status dots and the logo's pearl beat when something really arrives, at most every 1.2 s. */
 let lastBeat = 0;
 function heartbeat() {
@@ -2159,26 +2104,6 @@ const acts = {
   bell() { if (!state.approvals.length) { toast('Nothing is waiting for your approval'); return; } $('port').scrollTo({ top: 0, behavior: 'smooth' }); document.querySelector('[data-act="approve"]')?.focus(); },
   'new-key'() { location.hash = 'keys'; requestAnimationFrame(() => $('kLabel').focus()); },
   'toggle-form'(b) { const f = $(b.dataset.form); f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); },
-  async 'pick-folder'(b) {
-    b.disabled = true;
-    try {
-      const res = await api('/api/pick-folder', { method: 'POST' });
-      if (res && res.path) {
-        const input = $('rPath');
-        input.value = res.path;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        toast('Folder selected');
-      } else if (res && res.unavailable) {
-        toast('Folder picker unavailable here — type the path manually', 'warn');
-        $('rPath').focus();
-      }
-    } catch (err) {
-      toast(err.message || 'Could not open folder picker — type the path manually', 'warn');
-      $('rPath').focus();
-    } finally {
-      b.disabled = false;
-    }
-  },
   reload: (b) => attempt(() => load[b.dataset.load](), 'Up to date'),
   approve: (b) => resolve(b.dataset.id, 'approve'),
   deny: (b) => resolve(b.dataset.id, 'deny'),
@@ -2206,55 +2131,6 @@ const acts = {
   'notify-test': () => attempt(() => api('/api/notify/test', { method: 'POST', body: { webhook_url: $('nUrl').value.trim() || null } }), 'Test alert sent'),
   'notify-clear': () => attempt(async () => { state.notify = await api('/api/notify', { method: 'POST', body: { clear_webhook: true } }); renderNotify(); }, 'Webhook removed'),
   'guard-toggle': () => setGuard(state.stats.guard_mode === 'guarded' ? 'turbo' : 'guarded'),
-  'desktop-notify-toggle': () => attempt(async () => {
-    const next = state.notify.desktop_notifications === false;
-    state.notify = await api('/api/notify', { method: 'POST', body: { desktop_notifications: next } });
-    renderNotify();
-  }, state.notify.desktop_notifications === false ? 'Desktop popups enabled' : 'Desktop popups paused'),
-  'autostart-toggle': () => attempt(async () => {
-    const next = !state.autostart?.enabled;
-    state.autostart = await api('/api/settings/autostart', { method: 'POST', body: { enabled: next } });
-    renderAutostart();
-  }, !state.autostart?.enabled ? 'Launch on startup enabled' : 'Launch on startup disabled'),
-  'copy-diagnostics': () => attempt(async () => {
-    const report = await api('/api/diagnostics');
-    await copy(report.markdown || '', 'Copied Redacted Report ✓');
-  }),
-  'check-update': (b) => attempt(async () => {
-    b.disabled = true;
-    try {
-      await load.update(true);
-      if (state.update?.update_available) acts['open-update']();
-      else toast(`wire v${state.update?.current || state.stats.version} is up to date`);
-    } finally {
-      b.disabled = false;
-    }
-  }),
-  'open-update'() {
-    const u = state.update;
-    if (!u || !u.update_available) { toast('No update available yet'); return; }
-    text('updT', `Update to v${u.latest}`);
-    text('updDelta', `Installed v${u.current} → Latest v${u.latest}${u.asset_name ? ` (${u.asset_name})` : ''}`);
-    text('updNotes', u.notes || 'Release notes are available on GitHub.');
-    text('updStatus', 'Verified against SHA-256 checksums before replacing the binary.');
-    $('updLink').href = u.release_url || 'https://github.com/ishatxt/wire/releases';
-    $('updApplyBtn').disabled = false;
-    $('updateDlg').showModal();
-  },
-  'update-close': () => $('updateDlg').close(),
-  async 'update-apply'(b) {
-    b.disabled = true;
-    text('updStatus', 'Downloading release artifact and verifying SHA-256…');
-    try {
-      const res = await api('/api/update/apply', { method: 'POST' });
-      text('updStatus', `Verified (SHA-256 ${String(res.sha256 || '').slice(0, 12)}…). Restarting wire v${res.version}…`);
-      toast(`Updated to v${res.version} — restarting`);
-    } catch (err) {
-      text('updStatus', err.message || 'Update failed — you can download manually from GitHub Releases.');
-      toast(err.message || 'Update failed', 'err');
-      b.disabled = false;
-    }
-  },
   'intro-toggle'(b) { const off = store.get('wire_intro') !== 'off'; store.set('wire_intro', off ? 'off' : null); b.setAttribute('aria-checked', String(!off)); },
   'replay-intro': () => intro.replay(),
   step: (b) => guide.pick(b.closest('.step').dataset.step),
@@ -2403,12 +2279,12 @@ const intro = {
     ledHold = true;
     leds.forEach((l) => l.dark());
     // LEDs warm up as their cards arrive; the overlay leaves once the last card has settled.
-    this.timers = [setTimeout(() => { ledHold = false; }, 1090), setTimeout(() => this.finish(), 1800)];
+    this.timers = [setTimeout(() => { ledHold = false; }, 1635), setTimeout(() => this.finish(), 16200)];
     $('boot').addEventListener('pointerdown', this.skip);
     addEventListener('keydown', this.key, true);
   },
   key: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); intro.skip(); } },
-  skip: () => { root.classList.add('boot-out'); intro.timers.forEach(clearTimeout); intro.timers = [setTimeout(() => intro.finish(), 170)]; },
+  skip: () => { root.classList.add('boot-out'); intro.timers.forEach(clearTimeout); intro.timers = [setTimeout(() => intro.finish(), 255)]; },
   finish() {
     this.timers.forEach(clearTimeout);
     ledHold = false;

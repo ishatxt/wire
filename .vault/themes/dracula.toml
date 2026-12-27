@@ -1,0 +1,39 @@
+name = "Dracula"
+is_dark = true
+
+[colors]
+background_primary = "#282a36"
+background_secondary = "#21222c"
+ribbon_background = "#21222c"
+tab_bar_background = "#232530"
+surface_elevated = "#44475a"
+bg_active_item = "#383a59"
+border = "#44475a"
+border_subtle = "#6272a4"
+base_40 = "#545b7d"
+text_primary = "#f8f8f2"
+text_secondary = "#dcdde4"
+text_muted = "#6272a4"
+text_faint = "#566185"
+accent = "#9580ff"
+accent_bright = "#bd93f9"
+selection = "#bd93f9"
+callout_info = "#8be9fd"
+callout_warning = "#f1fa8c"
+callout_tip = "#50fa7b"
+danger = "#ff5555"
+red = "#ff5555"
+orange = "#ffb86c"
+yellow = "#f1fa8c"
+green = "#50fa7b"
+cyan = "#8be9fd"
+blue = "#6272a4"
+purple = "#bd93f9"
+pink = "#ff79c6"
+
+[metrics]
+font_size = 16.0
+mono_font_size = 14.0
+line_width = 700.0
+border_radius = 6.0
+sidebar_spacing = 4.0

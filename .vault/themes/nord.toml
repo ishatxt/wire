@@ -1,0 +1,39 @@
+name = "Nord"
+is_dark = true
+
+[colors]
+background_primary = "#2e3440"
+background_secondary = "#242933"
+ribbon_background = "#242933"
+tab_bar_background = "#272c36"
+surface_elevated = "#3b4252"
+bg_active_item = "#434c5e"
+border = "#434c5e"
+border_subtle = "#4c566a"
+base_40 = "#58637a"
+text_primary = "#eceff4"
+text_secondary = "#d8dee9"
+text_muted = "#9aa5be"
+text_faint = "#6c7789"
+accent = "#5e81ac"
+accent_bright = "#88c0d0"
+selection = "#88c0d0"
+callout_info = "#81a1c1"
+callout_warning = "#ebcb8b"
+callout_tip = "#a3be8c"
+danger = "#bf616a"
+red = "#bf616a"
+orange = "#d08770"
+yellow = "#ebcb8b"
+green = "#a3be8c"
+cyan = "#88c0d0"
+blue = "#81a1c1"
+purple = "#b48ead"
+pink = "#b48ead"
+
+[metrics]
+font_size = 16.0
+mono_font_size = 14.0
+line_width = 700.0
+border_radius = 6.0
+sidebar_spacing = 4.0

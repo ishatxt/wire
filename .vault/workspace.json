@@ -1,0 +1,18 @@
+{
+  "active_theme": "Graphite Dark",
+  "accent_override": null,
+  "font_size": 16.0,
+  "line_width": 700.0,
+  "open_tabs": [
+    "GUIDE.md"
+  ],
+  "pinned_tabs": [],
+  "active_tab": "GUIDE.md",
+  "split_tab": null,
+  "left_sidebar_open": false,
+  "right_sidebar_open": true,
+  "left_sidebar_width": 180.0,
+  "right_sidebar_width": 260.0,
+  "daily_notes_folder": "Daily",
+  "daily_date_format": "%Y-%m-%d"
+}

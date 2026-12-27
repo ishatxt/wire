@@ -1,0 +1,14 @@
+[bindings]
+close_tab = "Ctrl+W"
+command_palette = "Ctrl+P"
+cycle_tab = "Ctrl+Tab"
+daily_note = "Ctrl+D"
+global_graph = "Ctrl+G"
+global_search = "Ctrl+Shift+F"
+new_note = "Ctrl+N"
+new_tab = "Ctrl+T"
+quick_switcher = "Ctrl+O"
+settings = "Ctrl+,"
+split_pane = 'Ctrl+\'
+toggle_left_sidebar = "Ctrl+B"
+toggle_mode = "Ctrl+E"

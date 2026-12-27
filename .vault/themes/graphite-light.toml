@@ -1,0 +1,39 @@
+name = "Graphite Light"
+is_dark = false
+
+[colors]
+background_primary = "#ffffff"
+background_secondary = "#f6f6f6"
+ribbon_background = "#fcfcfc"
+tab_bar_background = "#fafafa"
+surface_elevated = "#efefef"
+bg_active_item = "#e8e8e8"
+border = "#e4e4e4"
+border_subtle = "#dadada"
+base_40 = "#c4c4c4"
+text_primary = "#222222"
+text_secondary = "#5c5c5c"
+text_muted = "#707070"
+text_faint = "#ababab"
+accent = "#7852ee"
+accent_bright = "#7852ee"
+selection = "#7852ee"
+callout_info = "#027aff"
+callout_warning = "#d97706"
+callout_tip = "#16a34a"
+danger = "#e11d48"
+red = "#e11d48"
+orange = "#d97706"
+yellow = "#ca8a04"
+green = "#16a34a"
+cyan = "#0891b2"
+blue = "#027aff"
+purple = "#7852ee"
+pink = "#db2777"
+
+[metrics]
+font_size = 16.0
+mono_font_size = 14.0
+line_width = 700.0
+border_radius = 6.0
+sidebar_spacing = 4.0
