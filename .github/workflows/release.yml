@@ -103,6 +103,81 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool.AppImage AppDir "dist/wire-x86_64.AppImage"
           rm -rf AppDir appimagetool.AppImage
 
+      - name: Package Linux Debian installer (.deb)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$VERSION" ] || ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'; then
+            VERSION="$(awk -F'"' '/^version = /{print $2; exit}' Cargo.toml)"
+          fi
+          echo "Packaging wire-linux-amd64.deb (version: ${VERSION})"
+
+          DEB_DIR="deb-pkg"
+          rm -rf "$DEB_DIR"
+          mkdir -p "$DEB_DIR/DEBIAN" \
+                   "$DEB_DIR/usr/bin" \
+                   "$DEB_DIR/usr/share/applications" \
+                   "$DEB_DIR/usr/share/icons/hicolor/scalable/apps" \
+                   dist
+
+          install -m 755 "target/release/${{ matrix.binary }}" "$DEB_DIR/usr/bin/wire"
+
+          cat << 'EOF' > "$DEB_DIR/usr/share/applications/wire.desktop"
+          [Desktop Entry]
+          Type=Application
+          Name=wire
+          Comment=Ultra-fast Rust MCP device controller
+          Exec=/usr/bin/wire
+          Icon=wire
+          Categories=Development;Utility;
+          Terminal=false
+          StartupWMClass=wire
+          EOF
+
+          cat << 'EOF' > "$DEB_DIR/usr/share/icons/hicolor/scalable/apps/wire.svg"
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" fill="none">
+            <rect width="64" height="64" rx="14" fill="#050506"/>
+            <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="13.25" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+            <path d="M12 10V40L20 48L32 36L44 48L52 40V28" stroke="#FFFFFF" stroke-width="8" stroke-miterlimit="8"/>
+            <circle cx="52" cy="15.5" r="5.5" fill="#F2B5D4"/>
+          </svg>
+          EOF
+
+          cat << EOF > "$DEB_DIR/DEBIAN/control"
+          Package: wire
+          Version: ${VERSION}
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libayatana-appindicator3-1
+          Maintainer: ishatxt <https://github.com/ishatxt/wire>
+          Homepage: https://github.com/ishatxt/wire
+          Description: Ultra-fast, lightweight Rust MCP device controller & desktop Control Center
+          EOF
+
+          dpkg-deb --build --root-owner-group "$DEB_DIR" "dist/wire-linux-amd64.deb"
+          rm -rf "$DEB_DIR"
+
+      - name: Package Windows NSIS Setup installer (.exe)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+            $env:Path = "$env:Path;C:\Program Files (x86)\NSIS"
+          }
+          $ver = "$env:GITHUB_REF_NAME".TrimStart('v')
+          if ([string]::IsNullOrWhiteSpace($ver) -or ($ver -notmatch '^\d+\.\d+\.\d+')) {
+            $match = Select-String -Path "Cargo.toml" -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+            $ver = $match.Matches[0].Groups[1].Value
+          }
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          $bin = (Resolve-Path "target/release/${{ matrix.binary }}").Path
+          $out = Join-Path (Resolve-Path "dist").Path "wire-windows-amd64-setup.exe"
+          makensis "/DVERSION=$ver" "/DBINARY_PATH=$bin" "/DOUT_FILE=$out" "packaging\wire.nsi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:
@@ -116,6 +191,22 @@ jobs:
         with:
           name: wire-x86_64.AppImage
           path: dist/wire-x86_64.AppImage
+          if-no-files-found: error
+
+      - name: Upload Linux .deb artifact
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wire-linux-amd64.deb
+          path: dist/wire-linux-amd64.deb
+          if-no-files-found: error
+
+      - name: Upload Windows Setup installer artifact
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wire-windows-amd64-setup.exe
+          path: dist/wire-windows-amd64-setup.exe
           if-no-files-found: error
 
   publish:
@@ -143,5 +234,7 @@ jobs:
           files: |
             release-assets/wire-linux-amd64.tar.gz
             release-assets/wire-x86_64.AppImage
+            release-assets/wire-linux-amd64.deb
             release-assets/wire-windows-amd64.zip
+            release-assets/wire-windows-amd64-setup.exe
             release-assets/checksums.txt

@@ -1,3 +1,7 @@
+use crate::oauth::{
+    authorization_server_metadata_handler, authorize_get_handler, authorize_post_handler,
+    protected_resource_metadata_handler, token_post_handler, www_authenticate_header,
+};
 use crate::state::AppState;
 use axum::{
     extract::{Path, Query, State},
@@ -23,6 +27,21 @@ pub fn build_mcp_router(state: Arc<AppState>) -> Router {
         .route("/mcp", post(mcp_global_handler))
         .route("/mcp/d/{slug}", post(mcp_route_handler))
         .route("/mcp/n/{node}", post(mcp_node_handler))
+        .route(
+            "/.well-known/oauth-protected-resource",
+            get(protected_resource_metadata_handler),
+        )
+        .route(
+            "/.well-known/oauth-protected-resource/mcp",
+            get(protected_resource_metadata_handler),
+        )
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(authorization_server_metadata_handler),
+        )
+        .route("/oauth/authorize", get(authorize_get_handler))
+        .route("/oauth/authorize/decision", post(authorize_post_handler))
+        .route("/oauth/token", post(token_post_handler))
         .with_state(state)
 }
 
@@ -47,7 +66,7 @@ async fn mcp_global_handler(
     Json(body): Json<Value>,
 ) -> Response {
     let auth_start = Instant::now();
-    if let Some(resp) = authorize_request(&state, &headers, &query, None, "global") {
+    if let Some(resp) = authorize_request(&state, &headers, &query, None, "global").await {
         return resp;
     }
     let auth_us = auth_start.elapsed().as_micros() as u64;
@@ -89,7 +108,9 @@ async fn mcp_route_handler(
         &query,
         Some(&required_scope),
         &required_scope,
-    ) {
+    )
+    .await
+    {
         return resp;
     }
     let auth_us = auth_start.elapsed().as_micros() as u64;
@@ -146,7 +167,8 @@ async fn mcp_node_handler(
     Query(query): Query<HashMap<String, String>>,
     Json(body): Json<Value>,
 ) -> Response {
-    if let Some(resp) = authorize_request(&state, &headers, &query, None, &format!("n/{node}")) {
+    if let Some(resp) = authorize_request(&state, &headers, &query, None, &format!("n/{node}")).await
+    {
         return resp;
     }
     let Some(peer) = state.fleet.resolve_node(&node).await else {
@@ -175,7 +197,7 @@ async fn mcp_node_handler(
     }
 }
 
-fn authorize_request(
+async fn authorize_request(
     state: &AppState,
     headers: &HeaderMap,
     query: &HashMap<String, String>,
@@ -204,9 +226,12 @@ fn authorize_request(
         );
     }
 
+    let mcp_port = state.config.read().await.mcp_port;
     let token = extract_token(headers, query);
     let Some(token) = token else {
         return Some(unauthorized_response(
+            headers,
+            mcp_port,
             "missing API key; pass Authorization: Bearer wire_... or ?access_token=wire_...",
         ));
     };
@@ -223,6 +248,8 @@ fn authorize_request(
             None,
         ));
         return Some(unauthorized_response(
+            headers,
+            mcp_port,
             "invalid, expired, revoked, or out-of-scope API key",
         ));
     }
@@ -251,10 +278,11 @@ fn extract_token(headers: &HeaderMap, query: &HashMap<String, String>) -> Option
         .filter(|s| !s.is_empty())
 }
 
-fn unauthorized_response(message: &str) -> Response {
+fn unauthorized_response(headers: &HeaderMap, mcp_port: u16, message: &str) -> Response {
+    let challenge = www_authenticate_header(headers, mcp_port);
     (
         StatusCode::UNAUTHORIZED,
-        [(header::WWW_AUTHENTICATE, "Bearer realm=\"wire\"")],
+        [(header::WWW_AUTHENTICATE, challenge)],
         Json(json!({ "error": message })),
     )
         .into_response()

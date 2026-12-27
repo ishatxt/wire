@@ -1,14 +1,18 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod admin;
+mod autostart;
+mod diagnostics;
 mod doctor;
 mod gpu;
 mod gui_host;
 mod metrics;
 mod notifier;
+mod oauth;
 mod server;
 mod service;
 mod state;
+mod updater;
 
 use admin::build_admin_router;
 use anyhow::{bail, Context, Result};
@@ -25,6 +29,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 use wire_auth::{AuthStore, SECRET_CF_TOKEN, SECRET_NGROK_TOKEN};
 use wire_core::{
@@ -50,8 +56,12 @@ struct Cli {
     #[arg(long, global = true)]
     config: Option<PathBuf>,
 
+    /// Start minimized to the system tray when launching the desktop GUI
+    #[arg(long)]
+    minimized: bool,
+
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Subcommand)]
@@ -128,7 +138,11 @@ enum Commands {
         slug: Option<String>,
     },
     /// Launch the native wire desktop Control Center GUI
-    Gui,
+    Gui {
+        /// Start silently in the system tray without opening the main window
+        #[arg(long)]
+        minimized: bool,
+    },
     /// Start MCP server, Mission Control dashboard, and tunnel supervisor
     Start,
     /// Ping /health and print uptime, version, and registered routes
@@ -246,25 +260,40 @@ fn attach_parent_console_if_cli() {
 #[cfg(not(all(windows, not(debug_assertions))))]
 fn attach_parent_console_if_cli() {}
 
+static LOG_RING: std::sync::OnceLock<Arc<diagnostics::LogRing>> = std::sync::OnceLock::new();
+
+pub(crate) fn shared_log_ring() -> Arc<diagnostics::LogRing> {
+    Arc::clone(LOG_RING.get_or_init(|| Arc::new(diagnostics::LogRing::new())))
+}
+
 fn main() -> Result<()> {
     attach_parent_console_if_cli();
 
+    let log_ring = shared_log_ring();
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let _ = tracing_subscriber::registry()
+        .with(filter)
+        .with(tracing_subscriber::fmt::layer().with_target(false))
+        .with(diagnostics::LogRingLayer::new(Arc::clone(&log_ring)))
+        .try_init();
+
     let raw_args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if raw_args.len() == 1 {
-        return gui_host::run_desktop_gui(default_config_path());
+        return gui_host::run_desktop_gui(default_config_path(), false);
     }
-
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(false)
-        .init();
+    if raw_args.len() == 2 && raw_args[1] == "--minimized" {
+        return gui_host::run_desktop_gui(default_config_path(), true);
+    }
 
     let cli = Cli::parse();
     let cfg_path = cli.config.clone().unwrap_or_else(default_config_path);
 
-    if matches!(cli.command, Commands::Gui) {
-        return gui_host::run_desktop_gui(cfg_path);
+    let Some(command) = cli.command else {
+        return gui_host::run_desktop_gui(cfg_path, cli.minimized);
+    };
+
+    if let Commands::Gui { minimized } = command {
+        return gui_host::run_desktop_gui(cfg_path, minimized || cli.minimized);
     }
 
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -273,8 +302,8 @@ fn main() -> Result<()> {
         .context("failed to start Tokio runtime")?;
 
     rt.block_on(async move {
-        match cli.command {
-            Commands::Gui => unreachable!(),
+        match command {
+            Commands::Gui { .. } => unreachable!(),
             Commands::Init {
                 mcp_port,
                 admin_port,
@@ -590,7 +619,13 @@ pub(crate) async fn build_engine_state(
         })
         .collect();
 
-    let state = Arc::new(AppState::new(cfg, cfg_path.to_path_buf(), auth, undo));
+    let state = Arc::new(AppState::new_with_logs(
+        cfg,
+        cfg_path.to_path_buf(),
+        auth,
+        undo,
+        shared_log_ring(),
+    ));
     if let Ok(reloaded) = state.plugins.reload().await {
         tracing::info!("loaded {reloaded} WASM plugin(s)");
     }
@@ -647,6 +682,11 @@ pub(crate) async fn serve_engine(
     };
 
     state.tunnel.start();
+
+    let upd_state = Arc::clone(&state);
+    tokio::spawn(async move {
+        let _ = upd_state.updater.check(false).await;
+    });
 
     let mcp_app = build_mcp_router(Arc::clone(&state));
     let admin_app = build_admin_router(Arc::clone(&state));

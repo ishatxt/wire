@@ -17,12 +17,21 @@ axum.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 clap.workspace = true
+dirs.workspace = true
+flate2.workspace = true
 futures-util.workspace = true
 mimalloc.workspace = true
+notify-rust.workspace = true
+rand.workspace = true
+regex.workspace = true
 reqwest.workspace = true
 rfd.workspace = true
+semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+tar.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 tower-http.workspace = true
@@ -38,9 +47,11 @@ wire-tools = { path = "../wire-tools" }
 wire-trace = { path = "../wire-trace" }
 wire-tunnel = { path = "../wire-tunnel" }
 wire-wasm = { path = "../wire-wasm" }
+zip.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys.workspace = true
+winreg.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

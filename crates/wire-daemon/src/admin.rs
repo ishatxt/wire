@@ -112,6 +112,13 @@ pub fn build_admin_router(state: Arc<AppState>) -> Router {
         .route("/api/traces", get(traces_list_handler))
         .route("/api/traces/{id}", get(traces_get_handler))
         .route("/api/traces/{id}/replay", post(traces_replay_handler))
+        .route(
+            "/api/settings/autostart",
+            get(autostart_get_handler).post(autostart_set_handler),
+        )
+        .route("/api/update/status", get(update_status_handler))
+        .route("/api/update/apply", post(update_apply_handler))
+        .route("/api/diagnostics", get(diagnostics_get_handler))
         .layer(compression)
         .with_state(state)
 }
@@ -257,6 +264,7 @@ async fn notify_get_handler(State(state): State<Arc<AppState>>) -> impl IntoResp
         "webhook_masked": url.as_deref().map(mask_webhook_url),
         "notify_on_approval": cfg.notify.notify_on_approval,
         "notify_on_panic": cfg.notify.notify_on_panic,
+        "desktop_notifications": cfg.notify.desktop_notifications,
     }))
 }
 
@@ -270,6 +278,8 @@ struct SetNotifyReq {
     notify_on_approval: Option<bool>,
     #[serde(default)]
     notify_on_panic: Option<bool>,
+    #[serde(default)]
+    desktop_notifications: Option<bool>,
 }
 
 async fn notify_set_handler(
@@ -310,7 +320,7 @@ async fn notify_set_handler(
         }
     }
 
-    let (notify_on_approval, notify_on_panic) = {
+    let (notify_on_approval, notify_on_panic, desktop_notifications) = {
         let mut cfg = state.config.write().await;
         if let Some(v) = req.notify_on_approval {
             cfg.notify.notify_on_approval = v;
@@ -318,8 +328,15 @@ async fn notify_set_handler(
         if let Some(v) = req.notify_on_panic {
             cfg.notify.notify_on_panic = v;
         }
+        if let Some(v) = req.desktop_notifications {
+            cfg.notify.desktop_notifications = v;
+        }
         let _ = save_config(&state.config_path, &cfg);
-        (cfg.notify.notify_on_approval, cfg.notify.notify_on_panic)
+        (
+            cfg.notify.notify_on_approval,
+            cfg.notify.notify_on_panic,
+            cfg.notify.desktop_notifications,
+        )
     };
 
     let url = state.auth.get_secret(SECRET_WEBHOOK_URL);
@@ -328,6 +345,7 @@ async fn notify_set_handler(
         "webhook_masked": url.as_deref().map(mask_webhook_url),
         "notify_on_approval": notify_on_approval,
         "notify_on_panic": notify_on_panic,
+        "desktop_notifications": desktop_notifications,
     }))
     .into_response()
 }
@@ -1311,6 +1329,86 @@ async fn traces_replay_handler(
     .await;
 
     Json(report).into_response()
+}
+
+// ---------------------------------------------------------------------------
+// v3.1 Admin Handlers: Autostart, Auto-Updater, Redacted Diagnostics
+// ---------------------------------------------------------------------------
+
+async fn autostart_get_handler() -> impl IntoResponse {
+    Json(crate::autostart::get_autostart_status())
+}
+
+#[derive(Deserialize)]
+struct SetAutostartReq {
+    enabled: bool,
+}
+
+async fn autostart_set_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<SetAutostartReq>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+
+    match crate::autostart::set_autostart_enabled(req.enabled) {
+        Ok(status) => Json(status).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct UpdateQuery {
+    #[serde(default)]
+    refresh: Option<String>,
+}
+
+async fn update_status_handler(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<UpdateQuery>,
+) -> impl IntoResponse {
+    let force = matches!(
+        query.refresh.as_deref(),
+        Some("1") | Some("true") | Some("yes")
+    );
+    Json(state.updater.check(force).await)
+}
+
+async fn update_apply_handler(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+
+    match state.updater.download_and_apply().await {
+        Ok(result) => {
+            let st = Arc::clone(&state);
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(600)).await;
+                if !st.request_quit() {
+                    std::process::exit(0);
+                }
+            });
+            Json(result).into_response()
+        }
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn diagnostics_get_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let report = crate::diagnostics::build_diagnostics_report(&state).await;
+    ([(header::CACHE_CONTROL, "no-store")], Json(report))
 }
 
 #[cfg(test)]

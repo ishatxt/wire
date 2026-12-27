@@ -123,6 +123,7 @@ pub struct RouteConfig {
 pub struct NotifyConfig {
     pub notify_on_approval: bool,
     pub notify_on_panic: bool,
+    pub desktop_notifications: bool,
 }
 
 impl Default for NotifyConfig {
@@ -130,6 +131,7 @@ impl Default for NotifyConfig {
         Self {
             notify_on_approval: true,
             notify_on_panic: true,
+            desktop_notifications: true,
         }
     }
 }

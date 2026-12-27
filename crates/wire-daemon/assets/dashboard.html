@@ -640,6 +640,11 @@ dialog[open] { animation: pop 320ms var(--spring); } dialog[open]::backdrop { an
 [data-theme="light"] .tile, [data-theme="light"] .term { background: #0D0D11; }
 
 #notices .notice { margin-bottom: 16px; }
+#updatePill { cursor: pointer; border: 1px solid rgba(242,181,212,0.34); background: var(--mauve); color: var(--pearl-ink); backdrop-filter: blur(12px); transition: transform .14s ease, box-shadow .18s ease; }
+#updatePill:hover { box-shadow: 0 0 0 3px var(--mauve); }
+#updatePill:active { transform: scale(.96); }
+#updateDlg .upd-body { padding: 0 24px 20px; display: grid; gap: 12px; }
+#updateDlg .upd-notes { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; }
 h1:focus { outline: none; }
 </style>
 </head>
@@ -701,7 +706,7 @@ h1:focus { outline: none; }
     <nav class="nav scroll" id="nav"></nav>
     <div class="heart">
       <dl>
-        <dt><span id="hbVer">wire v3.0.0</span></dt><dd id="hbState"><span class="muted">connecting</span></dd>
+        <dt><span id="hbVer">wire v3.1.0</span></dt><dd id="hbState"><span class="muted">connecting</span></dd>
         <dt>Memory</dt><dd id="hbRss">–</dd>
       </dl>
       <button class="panic" data-act="panic" id="panicBtn" title="Block every AI request now"><svg class="i"><use href="#i-warn"/></svg><span id="panicLabel">PANIC LOCK</span></button>
@@ -725,6 +730,7 @@ h1:focus { outline: none; }
         <button data-guard="turbo" aria-pressed="false" title="AI edits and commands run immediately">Turbo</button>
         <button data-guard="guarded" aria-pressed="false" title="AI edits and commands wait for your approval">Guarded</button>
       </div>
+      <button type="button" class="pill pearl" id="updatePill" data-act="open-update" hidden>Update Available</button>
       <button class="icon-btn" data-act="bell" aria-label="Pending approvals" id="bell"><svg class="i" style="width:18px;height:18px"><use href="#i-bell"/></svg><span class="badge" id="bellN" hidden>0</span></button>
     </header>
 
@@ -897,13 +903,17 @@ h1:focus { outline: none; }
           <article class="card"><h2>Appearance</h2><div class="lines" style="margin-top:8px">
             <div class="line"><div>Theme<small>Dot-matrix displays stay dark in both</small></div><div class="seg small" data-seg="theme" role="group" aria-label="Theme"><i class="thumb"></i><button data-theme-set="dark" aria-pressed="true">Dark</button><button data-theme-set="light" aria-pressed="false">Light</button></div></div>
             <div class="line"><div>Opening animation<small>Plays once each time you open a new tab</small></div><button class="switch" role="switch" id="introSw" data-act="intro-toggle" aria-label="Play opening animation"></button></div>
-            <div class="line"><div>Watch it again</div><button class="btn sm" data-act="replay-intro"><svg class="i"><use href="#i-play"/></svg>Replay intro</button></div></div></article>
+            <div class="line"><div>Watch it again</div><button class="btn sm" data-act="replay-intro"><svg class="i"><use href="#i-play"/></svg>Replay intro</button></div>
+            <div class="line"><div>Diagnostics report<small>Redacted Markdown summary for bug reports</small></div><button class="btn sm" data-act="copy-diagnostics"><svg class="i"><use href="#i-copy"/></svg>Copy Diagnostics</button></div></div></article>
           <article class="card"><h2>Safety</h2><div class="lines" style="margin-top:8px">
             <div class="line"><div>Guarded mode<small>AI edits and commands wait for you to approve them</small></div><button class="switch" role="switch" data-act="guard-toggle" data-guard-switch aria-label="Guarded mode"></button></div>
+            <div class="line"><div>Desktop Popup Notifications<small>OS alert when Guarded mode pauses an AI action</small></div><button class="switch" role="switch" id="desktopNotSw" data-act="desktop-notify-toggle" aria-label="Desktop Popup Notifications"></button></div>
+            <div class="line"><div>Launch wire on System Startup<small>Starts silently in your system tray on sign-in</small></div><button class="switch" role="switch" id="autostartSw" data-act="autostart-toggle" aria-label="Launch wire on System Startup"></button></div>
             <div class="line"><div>Panic Lock<small>Blocks every AI request and stops running tasks</small></div><button class="switch red" role="switch" data-act="panic" data-panic-switch aria-label="Panic Lock"></button></div>
             <div class="line"><div>Sandbox<small id="sandboxNote"></small></div><span class="pill" id="sandboxPill"></span></div></div></article>
           <article class="card"><h2>This install</h2><dl class="facts" id="about" style="margin-top:14px"></dl></article>
           <article class="card"><h2>Help</h2><div class="lines" style="margin-top:8px">
+            <div class="line"><div>Updates<small id="updHint">Check GitHub Releases for a newer version</small></div><button class="btn sm" data-act="check-update">Check for updates</button></div>
             <div class="line"><div>Setup Guide<small>Folders, keys and client configs</small></div><a class="btn sm" href="#guide">Open</a></div>
             <div class="line"><div>Source and issues<small>github.com/ishatxt/wire</small></div><a class="btn sm" href="https://github.com/ishatxt/wire" target="_blank" rel="noopener">GitHub<svg class="i"><use href="#i-out"/></svg></a></div>
             <div class="line"><div>Website<small>ishatxt.github.io/wire</small></div><a class="btn sm" href="https://ishatxt.github.io/wire" target="_blank" rel="noopener">Visit<svg class="i"><use href="#i-out"/></svg></a></div>
@@ -923,6 +933,15 @@ h1:focus { outline: none; }
 <dialog id="cmdk" aria-label="Command palette"><div class="sheet">
   <div class="cmd-in"><svg class="i"><use href="#i-search"/></svg><input id="cmdQ" role="combobox" aria-expanded="true" aria-controls="cmdList" aria-label="Search pages and actions" placeholder="Search pages and actions" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
   <div class="cmd-list scroll" id="cmdList" role="listbox" aria-label="Results"></div>
+</div></dialog>
+
+<dialog id="updateDlg" aria-labelledby="updT"><div class="sheet">
+  <div class="welcome"><svg class="mark" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M12 10V40L20 48L32 36L44 48L52 40V28" stroke="currentColor" stroke-width="8" stroke-miterlimit="8"/><circle class="node" cx="52" cy="15.5" r="5.5" fill="var(--pearl)"/></svg><div><h1 id="updT">Update available</h1><p id="updDelta">A newer version of wire is ready.</p></div><button class="icon-btn" data-act="update-close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="upd-body">
+    <pre class="code scroll upd-notes" id="updNotes"></pre>
+    <p class="muted" id="updStatus" style="margin:0;font-size:12.5px">Verified against SHA-256 checksums before replacing the binary.</p>
+  </div>
+  <div class="sheet-foot"><a class="btn" id="updLink" href="https://github.com/ishatxt/wire/releases" target="_blank" rel="noopener">GitHub Release<svg class="i"><use href="#i-out"/></svg></a><button class="btn solid" id="updApplyBtn" data-act="update-apply">Update &amp; Restart</button></div>
 </div></dialog>
 
 <div class="hover-tip tip" id="hoverTip"></div>
@@ -972,11 +991,12 @@ const MAX_ROWS = 100;
 const HOUR_BUCKETS = 720;
 const state = {
   online: null, view: '', mode: 'overview', feed: 'all', query: '',
-  stats: { version: '3.0.0', mcp_port: 55555, guard_mode: null, panic: false },
+  stats: { version: '3.1.0', mcp_port: 55555, guard_mode: null, panic: false },
   system: {}, buckets: [], bucketSecs: 5,
   routes: [], keys: [], tasks: [], undo: [], approvals: [], events: [],
   fleet: { nodes: [] }, plugins: [], traces: [], trace: null, spans: [],
-  tunnel: { mode: 'local', state: 'local' }, tunnelDraft: null, notify: {},
+  tunnel: { mode: 'local', state: 'local' }, tunnelDraft: null, notify: { desktop_notifications: true },
+  autostart: { enabled: false, supported: true }, update: null,
   loaded: new Set(),
   conn: { client: 'gemini', slug: null, key: '' },
   term: { ws: null, slug: 'global', mine: false },
@@ -1751,7 +1771,28 @@ function renderNotify() {
   text('notHint', n.configured ? `Sending to ${n.webhook_masked} (the full address is stored encrypted)` : 'Works with ntfy.sh, Discord, Slack or any address that accepts JSON.');
   $('nApr').setAttribute('aria-checked', String(!!n.notify_on_approval));
   $('nPan').setAttribute('aria-checked', String(!!n.notify_on_panic));
+  const dsw = $('desktopNotSw');
+  if (dsw) dsw.setAttribute('aria-checked', String(n.desktop_notifications !== false));
   $('notClear').hidden = !n.configured;
+}
+function renderAutostart() {
+  const sw = $('autostartSw');
+  if (!sw) return;
+  sw.setAttribute('aria-checked', String(!!state.autostart?.enabled));
+  sw.disabled = state.autostart?.supported === false;
+}
+function renderUpdate() {
+  const u = state.update;
+  const pill = $('updatePill');
+  if (pill) {
+    const avail = !!(u && u.update_available);
+    pill.hidden = !avail;
+    if (avail) text('updatePill', `v${u.latest} Available · Update`);
+  }
+  if ($('updHint')) {
+    if (u && u.update_available) text('updHint', `v${u.latest} available (current v${u.current})`);
+    else if (u) text('updHint', `Up to date on v${u.current}`);
+  }
 }
 const CLIENTS = {
   gemini: ['Gemini CLI', 'Add to <code>~/.gemini/settings.json</code>', (u, k) => JSON.stringify({ mcpServers: { wire: { httpUrl: u, headers: { Authorization: `Bearer ${k}` } } } }, null, 2)],
@@ -1920,6 +1961,8 @@ const load = {
   async events() { state.events = (await api('/api/events/recent')).events || []; ecg.trace = []; renderFeed(); renderDist(); renderStats(); },
   async tunnel() { state.tunnel = await api('/api/tunnel'); renderTunnel(); },
   async notify() { state.notify = await api('/api/notify'); renderNotify(); },
+  async autostart() { state.autostart = await api('/api/settings/autostart'); renderAutostart(); },
+  async update(force) { state.update = await api(`/api/update/status${force ? '?refresh=1' : ''}`); renderUpdate(); },
   async fleet() { state.fleet = await api('/api/fleet'); state.stats.fleet = { online_count: state.fleet.online_count, total_count: state.fleet.total_count }; renderFleet(); renderStats(); },
   async plugins() { state.plugins = (await api('/api/plugins')).plugins || []; renderPlugins(); },
   async traces() {
@@ -1936,7 +1979,7 @@ async function openTrace(id) {
   $('replayOut').innerHTML = '';
   renderTraces(); renderFlame();
 }
-const reloadAll = () => quietly('stats', 'history', 'system', 'routes', 'keys', 'tasks', 'undo', 'approvals', 'events', 'tunnel', 'notify', 'fleet', 'plugins', 'traces');
+const reloadAll = () => quietly('stats', 'history', 'system', 'routes', 'keys', 'tasks', 'undo', 'approvals', 'events', 'tunnel', 'notify', 'autostart', 'update', 'fleet', 'plugins', 'traces');
 /** The status dots and the logo's pearl beat when something really arrives, at most every 1.2 s. */
 let lastBeat = 0;
 function heartbeat() {
@@ -2151,6 +2194,55 @@ const acts = {
   'notify-test': () => attempt(() => api('/api/notify/test', { method: 'POST', body: { webhook_url: $('nUrl').value.trim() || null } }), 'Test alert sent'),
   'notify-clear': () => attempt(async () => { state.notify = await api('/api/notify', { method: 'POST', body: { clear_webhook: true } }); renderNotify(); }, 'Webhook removed'),
   'guard-toggle': () => setGuard(state.stats.guard_mode === 'guarded' ? 'turbo' : 'guarded'),
+  'desktop-notify-toggle': () => attempt(async () => {
+    const next = state.notify.desktop_notifications === false;
+    state.notify = await api('/api/notify', { method: 'POST', body: { desktop_notifications: next } });
+    renderNotify();
+  }, state.notify.desktop_notifications === false ? 'Desktop popups enabled' : 'Desktop popups paused'),
+  'autostart-toggle': () => attempt(async () => {
+    const next = !state.autostart?.enabled;
+    state.autostart = await api('/api/settings/autostart', { method: 'POST', body: { enabled: next } });
+    renderAutostart();
+  }, !state.autostart?.enabled ? 'Launch on startup enabled' : 'Launch on startup disabled'),
+  'copy-diagnostics': () => attempt(async () => {
+    const report = await api('/api/diagnostics');
+    await copy(report.markdown || '', 'Copied Redacted Report ✓');
+  }),
+  'check-update': (b) => attempt(async () => {
+    b.disabled = true;
+    try {
+      await load.update(true);
+      if (state.update?.update_available) acts['open-update']();
+      else toast(`wire v${state.update?.current || state.stats.version} is up to date`);
+    } finally {
+      b.disabled = false;
+    }
+  }),
+  'open-update'() {
+    const u = state.update;
+    if (!u || !u.update_available) { toast('No update available yet'); return; }
+    text('updT', `Update to v${u.latest}`);
+    text('updDelta', `Installed v${u.current} → Latest v${u.latest}${u.asset_name ? ` (${u.asset_name})` : ''}`);
+    text('updNotes', u.notes || 'Release notes are available on GitHub.');
+    text('updStatus', 'Verified against SHA-256 checksums before replacing the binary.');
+    $('updLink').href = u.release_url || 'https://github.com/ishatxt/wire/releases';
+    $('updApplyBtn').disabled = false;
+    $('updateDlg').showModal();
+  },
+  'update-close': () => $('updateDlg').close(),
+  async 'update-apply'(b) {
+    b.disabled = true;
+    text('updStatus', 'Downloading release artifact and verifying SHA-256…');
+    try {
+      const res = await api('/api/update/apply', { method: 'POST' });
+      text('updStatus', `Verified (SHA-256 ${String(res.sha256 || '').slice(0, 12)}…). Restarting wire v${res.version}…`);
+      toast(`Updated to v${res.version} — restarting`);
+    } catch (err) {
+      text('updStatus', err.message || 'Update failed — you can download manually from GitHub Releases.');
+      toast(err.message || 'Update failed', 'err');
+      b.disabled = false;
+    }
+  },
   'intro-toggle'(b) { const off = store.get('wire_intro') !== 'off'; store.set('wire_intro', off ? 'off' : null); b.setAttribute('aria-checked', String(!off)); },
   'replay-intro': () => intro.replay(),
   step: (b) => guide.pick(b.closest('.step').dataset.step),

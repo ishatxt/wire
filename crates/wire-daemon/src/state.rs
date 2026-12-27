@@ -1,6 +1,9 @@
+use crate::diagnostics::LogRing;
 use crate::gpu::GpuMonitor;
 use crate::metrics::MetricsHistory;
 use crate::notifier::Notifier;
+use crate::oauth::OAuthStore;
+use crate::updater::Updater;
 use axum::body::Bytes;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -21,6 +24,8 @@ use wire_wasm::PluginManager;
 
 /// Callback invoked to open a native OS folder picker on the GUI main thread.
 pub type FolderPickerFn = Arc<dyn Fn(oneshot::Sender<Option<String>>) + Send + Sync>;
+/// Callback invoked to cleanly shut down the desktop GUI shell and daemon.
+pub type QuitFn = Arc<dyn Fn() + Send + Sync>;
 
 pub struct AppState {
     pub config: RwLock<WireConfig>,
@@ -41,8 +46,12 @@ pub struct AppState {
     pub fleet: Arc<FleetRegistry>,
     pub plugins: Arc<PluginManager>,
     pub tracer: Arc<TraceRecorder>,
+    pub updater: Arc<Updater>,
+    pub oauth: Arc<OAuthStore>,
+    pub logs: Arc<LogRing>,
     pub started_at: Instant,
     folder_picker: std::sync::RwLock<Option<FolderPickerFn>>,
+    quit_cb: std::sync::RwLock<Option<QuitFn>>,
     tools_rw_bytes: RwLock<Option<Bytes>>,
     tools_ro_bytes: RwLock<Option<Bytes>>,
 }
@@ -53,6 +62,16 @@ impl AppState {
         config_path: PathBuf,
         auth: Arc<AuthStore>,
         undo: Arc<UndoStore>,
+    ) -> Self {
+        Self::new_with_logs(config, config_path, auth, undo, Arc::new(LogRing::new()))
+    }
+
+    pub fn new_with_logs(
+        config: WireConfig,
+        config_path: PathBuf,
+        auth: Arc<AuthStore>,
+        undo: Arc<UndoStore>,
+        logs: Arc<LogRing>,
     ) -> Self {
         let base_dir = config_path
             .parent()
@@ -103,8 +122,12 @@ impl AppState {
             fleet,
             plugins,
             tracer,
+            updater: Arc::new(Updater::new()),
+            oauth: Arc::new(OAuthStore::new()),
+            logs,
             started_at: Instant::now(),
             folder_picker: std::sync::RwLock::new(None),
+            quit_cb: std::sync::RwLock::new(None),
             tools_rw_bytes: RwLock::new(None),
             tools_ro_bytes: RwLock::new(None),
         }
@@ -123,6 +146,28 @@ impl AppState {
         match self.folder_picker.read() {
             Ok(guard) => guard.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
+        }
+    }
+
+    /// Attach a clean shutdown callback (used by `wire-gui` during auto-update restart).
+    pub fn set_quit_callback(&self, cb: QuitFn) {
+        match self.quit_cb.write() {
+            Ok(mut guard) => *guard = Some(cb),
+            Err(poisoned) => *poisoned.into_inner() = Some(cb),
+        }
+    }
+
+    /// Trigger a graceful quit of the host shell if attached; returns `true` when dispatched.
+    pub fn request_quit(&self) -> bool {
+        let cb = match self.quit_cb.read() {
+            Ok(guard) => guard.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        };
+        if let Some(f) = cb {
+            f();
+            true
+        } else {
+            false
         }
     }
 

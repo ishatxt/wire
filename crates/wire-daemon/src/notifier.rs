@@ -61,7 +61,47 @@ async fn send_once(
     Ok(kind.as_str())
 }
 
-/// Subscribe to `EventBus` and fire non-blocking webhook alerts on approvals and panic lock.
+/// Fire a non-blocking native OS desktop popup notification for a pending Guarded approval.
+/// Fails silently on headless servers or environments without a notification daemon.
+pub fn send_desktop_approval_popup(tool: &str, path: &str, summary: &str) {
+    let body = format_approval_popup_body(tool, path, summary);
+    tokio::task::spawn_blocking(move || {
+        let res = notify_rust::Notification::new()
+            .appname("wire")
+            .summary("wire — Approval Required")
+            .body(&body)
+            .timeout(notify_rust::Timeout::Milliseconds(10_000))
+            .show();
+        if let Err(err) = res {
+            tracing::debug!("desktop popup notification skipped: {err}");
+        }
+    });
+}
+
+/// Build a concise human-readable notification body for a pending approval.
+pub fn format_approval_popup_body(tool: &str, path: &str, summary: &str) -> String {
+    let target = if !path.trim().is_empty() {
+        path.trim()
+    } else if !summary.trim().is_empty() {
+        summary.trim()
+    } else {
+        "requested action"
+    };
+    let lower = tool.to_ascii_lowercase();
+    let raw = if lower.contains("shell") || lower.contains("exec") || lower.contains("task") {
+        format!("AI wants to run: {target}")
+    } else if lower.contains("git") {
+        format!("AI wants to run git: {target}")
+    } else if lower.contains("delete") || lower.contains("remove") {
+        format!("AI wants to delete: {target}")
+    } else {
+        format!("AI wants to edit: {target}")
+    };
+    let clipped: String = raw.chars().take(160).collect();
+    clipped
+}
+
+/// Subscribe to `EventBus` and fire non-blocking desktop popups and webhook alerts on approvals and panic lock.
 pub fn spawn_notify_listener(
     state: Arc<AppState>,
     mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
@@ -73,8 +113,17 @@ pub fn spawn_notify_listener(
                 evt = rx.recv() => {
                     match evt {
                         Ok(WireEvent::PendingApproval(view)) => {
-                            let enabled = state.config.read().await.notify.notify_on_approval;
-                            if enabled {
+                            let (webhook_enabled, desktop_enabled) = {
+                                let cfg = state.config.read().await;
+                                (
+                                    cfg.notify.notify_on_approval,
+                                    cfg.notify.desktop_notifications,
+                                )
+                            };
+                            if desktop_enabled {
+                                send_desktop_approval_popup(&view.tool, &view.path, &view.summary);
+                            }
+                            if webhook_enabled {
                                 if let Some(url) = state.auth.get_secret(SECRET_WEBHOOK_URL) {
                                     let target = if view.path.is_empty() {
                                         view.summary.clone()
@@ -109,4 +158,25 @@ pub fn spawn_notify_listener(
             }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_concise_approval_popup_messages() {
+        assert_eq!(
+            format_approval_popup_body("run_shell", "", "cargo test"),
+            "AI wants to run: cargo test"
+        );
+        assert_eq!(
+            format_approval_popup_body("edit_file", "src/main.rs", ""),
+            "AI wants to edit: src/main.rs"
+        );
+        assert_eq!(
+            format_approval_popup_body("git_commit", "fix: tray", ""),
+            "AI wants to run git: fix: tray"
+        );
+    }
 }
