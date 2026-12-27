@@ -2,22 +2,24 @@
 //! for `https://github.com/ishatxt/wire`.
 
 use anyhow::{bail, Context, Result};
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 use flate2::read::GzDecoder;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::fs;
-#[cfg(any(target_os = "linux", target_os = "windows", test))]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::io::{Cursor, Read};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(target_os = "linux")]
+use std::path::PathBuf;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::process::Command;
 use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 use tar::Archive;
 use tokio::sync::RwLock;
 
@@ -431,7 +433,7 @@ fn apply_verified_asset(asset_name: &str, payload: &[u8]) -> Result<String> {
     }
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn extract_binary_from_targz(bytes: &[u8], expected_name: &str) -> Result<Vec<u8>> {
     let gz = GzDecoder::new(Cursor::new(bytes));
     let mut archive = Archive::new(gz);
@@ -461,11 +463,11 @@ fn extract_binary_from_targz(bytes: &[u8], expected_name: &str) -> Result<Vec<u8
     bail!("binary '{expected_name}' not found inside tar.gz archive")
 }
 
-#[cfg(any(target_os = "windows", test))]
+#[cfg(target_os = "windows")]
 fn extract_binary_from_zip(bytes: &[u8], expected_name: &str) -> Result<Vec<u8>> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).context("open zip archive")?;
     for i in 0..archive.len() {
-        let mut file = archive.by_index(i).context("read zip entry")?;
+        let file = archive.by_index(i).context("read zip entry")?;
         let Some(name) = file.enclosed_name() else {
             continue;
         };
@@ -567,6 +569,7 @@ mod tests {
         assert!(validate_github_download_url("https://github.com/other/repo/wire").is_err());
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn extracts_binary_from_targz_safely() {
         let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());

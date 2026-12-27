@@ -19,7 +19,6 @@
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\wire"
 !define HWND_BROADCAST 0xFFFF
 !define WM_SETTINGCHANGE 0x001A
-!define SMTO_ABORTIFHUNG 0x0002
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -48,25 +47,6 @@ BrandingText "wire — ${APP_URL}"
 !insertmacro MUI_LANGUAGE "English"
 
 ; Trim a single leading/trailing semicolon from $0
-Function TrimSemicolons
-  Exch $0
-  Push $1
-  loop_lead:
-    StrCpy $1 $0 1
-    StrCmp $1 ";" 0 done_lead
-    StrCpy $0 $0 "" 1
-    Goto loop_lead
-  done_lead:
-  loop_trail:
-    StrCpy $1 $0 1 -1
-    StrCmp $1 ";" 0 done_trail
-    StrCpy $0 $0 -1
-    Goto loop_trail
-  done_trail:
-  Pop $1
-  Exch $0
-FunctionEnd
-
 Function un.TrimSemicolons
   Exch $0
   Push $1

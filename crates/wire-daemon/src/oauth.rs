@@ -699,7 +699,7 @@ fn render_consent_html(
     let e_nonce = html_escape(nonce);
 
     format!(
-        r#"<!doctype html>
+        r##"<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
@@ -805,7 +805,7 @@ fn render_consent_html(
     <div class="note">Issues a 30-day scoped token stored in your encrypted wire vault. You can revoke it anytime in Keys.</div>
   </main>
 </body>
-</html>"#
+</html>"##
     )
 }
 
