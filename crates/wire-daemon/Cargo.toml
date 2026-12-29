@@ -21,6 +21,7 @@ dirs.workspace = true
 futures-util.workspace = true
 mimalloc.workspace = true
 notify-rust.workspace = true
+portable-pty.workspace = true
 rand.workspace = true
 regex.workspace = true
 reqwest.workspace = true

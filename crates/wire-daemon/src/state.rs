@@ -3,6 +3,7 @@ use crate::gpu::GpuMonitor;
 use crate::metrics::MetricsHistory;
 use crate::notifier::Notifier;
 use crate::oauth::OAuthStore;
+use crate::pty_manager::PtyManager;
 use crate::updater::Updater;
 use axum::body::Bytes;
 use serde_json::{json, Value};
@@ -35,6 +36,7 @@ pub struct AppState {
     pub guard: Arc<GuardController>,
     pub events: Arc<EventBus>,
     pub shells: Arc<WarmShellPool>,
+    pub pty: Arc<PtyManager>,
     pub tasks: Arc<TaskManager>,
     pub system: SystemMonitor,
     pub gpu: Arc<GpuMonitor>,
@@ -83,6 +85,7 @@ impl AppState {
         let events = Arc::new(EventBus::new());
         let guard = Arc::new(GuardController::new(config.guard_mode, Arc::clone(&events)));
         let shells = Arc::new(WarmShellPool::new());
+        let pty = Arc::new(PtyManager::new());
         let tasks = Arc::new(TaskManager::new(Arc::clone(&events)));
         let system = SystemMonitor::new();
         let gpu = Arc::new(GpuMonitor::new());
@@ -112,6 +115,7 @@ impl AppState {
             guard,
             events,
             shells,
+            pty,
             tasks,
             system,
             gpu,
@@ -194,6 +198,7 @@ impl AppState {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
+        tools.extend(pty_mcp_tool_definitions(read_only));
         if !read_only {
             tools.extend(self.plugins.mcp_tool_definitions().await);
         }
@@ -204,4 +209,75 @@ impl AppState {
         *cache.write().await = Some(bytes.clone());
         bytes
     }
+}
+
+fn pty_mcp_tool_definitions(read_only: bool) -> Vec<Value> {
+    let mut defs = vec![
+        json!({
+            "name": "read_process_output",
+            "description": "Read paginated output from an interactive PTY session with optional ANSI/spinner/duplicate compression.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session_id": { "type": "string", "description": "PTY session identifier returned by start_process." },
+                    "offset": { "type": "integer", "minimum": 0, "default": 0, "description": "Zero-based line offset cursor." },
+                    "length": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 200, "description": "Maximum number of lines to return." },
+                    "compress": { "type": "boolean", "default": true, "description": "Strip ANSI codes, collapse carriage-return spinners, and deduplicate repeated lines." }
+                },
+                "required": ["session_id"]
+            }
+        }),
+        json!({
+            "name": "list_processes",
+            "description": "List active and recently exited interactive PTY sessions with PID, command, uptime, and status.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        }),
+    ];
+
+    if !read_only {
+        defs.push(json!({
+            "name": "start_process",
+            "description": "Spawn a persistent interactive PTY process (shell, REPL, dev server, psql, cargo, ssh) inside the approved Repo Jail.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "command": { "type": "string", "description": "Command to execute inside the PTY (empty string opens default interactive shell)." },
+                    "cwd": { "type": "string", "description": "Optional working directory relative to (or inside) the approved Repo Jail." },
+                    "cols": { "type": "integer", "minimum": 20, "maximum": 400, "default": 120 },
+                    "rows": { "type": "integer", "minimum": 5, "maximum": 200, "default": 32 }
+                },
+                "required": ["command"]
+            }
+        }));
+        defs.push(json!({
+            "name": "interact_process",
+            "description": "Send stdin text or control keys (such as \\n or \\x03 for Ctrl+C) to a running interactive PTY session and return fresh output.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session_id": { "type": "string", "description": "Target PTY session identifier." },
+                    "input": { "type": "string", "description": "Text or control bytes to write to stdin." },
+                    "wait_ms": { "type": "integer", "minimum": 0, "maximum": 5000, "default": 200, "description": "Milliseconds to wait for fresh output after writing stdin." },
+                    "compress": { "type": "boolean", "default": true, "description": "Compress output to reduce token usage." }
+                },
+                "required": ["session_id", "input"]
+            }
+        }));
+        defs.push(json!({
+            "name": "kill_process",
+            "description": "Cleanly terminate a running interactive PTY session and reap its resources.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session_id": { "type": "string", "description": "Target PTY session identifier." }
+                },
+                "required": ["session_id"]
+            }
+        }));
+    }
+
+    defs
 }

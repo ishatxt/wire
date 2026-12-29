@@ -9,6 +9,7 @@ mod gui_host;
 mod metrics;
 mod notifier;
 mod oauth;
+mod pty_manager;
 mod server;
 mod service;
 mod state;
@@ -753,6 +754,7 @@ pub(crate) async fn serve_engine(
     state.tunnel.shutdown();
     state.tasks.cancel_all().await;
     state.shells.kill_all().await;
+    state.pty.kill_all();
 
     let (mcp_res, admin_res) = tokio::join!(mcp_task, admin_task);
     let _ = metrics_task.await;

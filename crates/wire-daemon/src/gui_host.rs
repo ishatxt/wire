@@ -129,6 +129,8 @@ fn spawn_daemon_thread(
                             st.guard.deny_all();
                             st.tasks.cancel_all().await;
                             st.shells.kill_all().await;
+                            let pty = Arc::clone(&st.pty);
+                            let _ = tokio::task::spawn_blocking(move || pty.kill_all()).await;
                         }
                         st.events.publish(WireEvent::PanicChanged { panic: next });
                     });

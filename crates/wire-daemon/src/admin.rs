@@ -1,4 +1,5 @@
 use crate::metrics::{MAX_METRICS_BUCKETS, METRICS_SAMPLE_INTERVAL_SECS};
+use crate::pty_manager::{check_blocked_command, DEFAULT_OUTPUT_LINES};
 use crate::state::AppState;
 use axum::{
     extract::{
@@ -101,6 +102,11 @@ pub fn build_admin_router(state: Arc<AppState>) -> Router {
         .route("/api/pick-folder", post(pick_folder_handler))
         .route("/api/index/stats", get(index_stats_handler))
         .route("/api/ws/shell/{slug}", get(ws_shell_handler))
+        .route("/api/pty/start", post(pty_start_handler))
+        .route("/api/pty/list", get(pty_list_handler))
+        .route("/api/pty/{id}/input", post(pty_input_handler))
+        .route("/api/pty/{id}/output", get(pty_output_handler))
+        .route("/api/pty/{id}", delete(pty_kill_handler))
         .route("/api/fleet", get(fleet_list_handler))
         .route("/api/fleet/token", post(fleet_token_handler))
         .route("/api/fleet/join", post(fleet_join_handler))
@@ -884,6 +890,8 @@ async fn panic_handler(
         state.guard.deny_all();
         state.tasks.cancel_all().await;
         state.shells.kill_all().await;
+        let pty = Arc::clone(&state.pty);
+        let _ = tokio::task::spawn_blocking(move || pty.kill_all()).await;
     }
     state
         .events
@@ -1409,6 +1417,229 @@ async fn update_apply_handler(State(state): State<Arc<AppState>>, headers: Heade
 async fn diagnostics_get_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let report = crate::diagnostics::build_diagnostics_report(&state).await;
     ([(header::CACHE_CONTROL, "no-store")], Json(report))
+}
+
+#[derive(Deserialize)]
+struct PtyStartReq {
+    command: String,
+    cwd: Option<String>,
+    route: Option<String>,
+    cols: Option<u16>,
+    rows: Option<u16>,
+}
+
+async fn pty_start_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<PtyStartReq>,
+) -> Response {
+    let cfg = state.config.read().await.clone();
+    if let Some(resp) = check_same_origin(&headers, cfg.admin_port) {
+        return resp;
+    }
+    if state.auth.is_panic() {
+        return (
+            StatusCode::LOCKED,
+            Json(json!({ "error": "panic lock is active" })),
+        )
+            .into_response();
+    }
+    if let Err(reason) = check_blocked_command(&body.command) {
+        return (StatusCode::FORBIDDEN, Json(json!({ "error": reason }))).into_response();
+    }
+
+    let (scope, route_label) = match body.route.as_deref() {
+        Some(slug) if !slug.trim().is_empty() => {
+            if !is_valid_slug(slug) {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": "invalid route slug" })),
+                )
+                    .into_response();
+            }
+            let Some(route) = cfg.routes.get(slug) else {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({ "error": format!("route '{slug}' not found") })),
+                )
+                    .into_response();
+            };
+            (
+                AccessScope::Jailed {
+                    slug: slug.to_string(),
+                    root: route.path.clone(),
+                },
+                format!("d/{slug}"),
+            )
+        }
+        _ => (
+            AccessScope::Global {
+                root: cfg.default_root.clone(),
+                allow_all_partitions: cfg.allow_all_partitions,
+            },
+            "global".to_string(),
+        ),
+    };
+
+    let raw_cwd = body.cwd.as_deref().unwrap_or(".");
+    let resolved_cwd = match scope.resolve(raw_cwd) {
+        Ok(p) => p,
+        Err(err) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": err.to_string() })),
+            )
+                .into_response();
+        }
+    };
+
+    let cwd_display = resolved_cwd.display().to_string();
+    let summary = format!(
+        "Start interactive PTY process: {}",
+        if body.command.trim().is_empty() {
+            "(default shell)"
+        } else {
+            body.command.trim()
+        }
+    );
+    if let Err(err) = state
+        .guard
+        .request_approval("start_process", &route_label, &cwd_display, "", &summary)
+        .await
+    {
+        return (StatusCode::FORBIDDEN, Json(json!({ "error": err }))).into_response();
+    }
+
+    let pty_id = match state
+        .pty
+        .start(&body.command, &resolved_cwd, body.cols, body.rows)
+    {
+        Ok(id) => id,
+        Err(err) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": err })),
+            )
+                .into_response();
+        }
+    };
+
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    match state.pty.initial_snapshot(&pty_id) {
+        Ok(snap) => (StatusCode::OK, Json(snap)).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct PtyInputReq {
+    input: String,
+    wait_ms: Option<u64>,
+    compress: Option<bool>,
+}
+
+async fn pty_input_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<PtyInputReq>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+    if state.auth.is_panic() {
+        return (
+            StatusCode::LOCKED,
+            Json(json!({ "error": "panic lock is active" })),
+        )
+            .into_response();
+    }
+    if let Err(reason) = check_blocked_command(&body.input) {
+        return (StatusCode::FORBIDDEN, Json(json!({ "error": reason }))).into_response();
+    }
+
+    let offset = match state.pty.write_input(&id, &body.input) {
+        Ok(off) => off,
+        Err(err) => {
+            let status = if err.contains("not found") {
+                StatusCode::NOT_FOUND
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            return (status, Json(json!({ "error": err }))).into_response();
+        }
+    };
+
+    let wait_ms = body.wait_ms.unwrap_or(200).min(5_000);
+    if wait_ms > 0 {
+        tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+    }
+    let compress = body.compress.unwrap_or(true);
+    match state.pty.read_after_interact(&id, offset, compress) {
+        Ok(resp) => (StatusCode::OK, Json(resp)).into_response(),
+        Err(err) => (StatusCode::NOT_FOUND, Json(json!({ "error": err }))).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct PtyOutputQuery {
+    offset: Option<usize>,
+    length: Option<usize>,
+    compress: Option<bool>,
+}
+
+async fn pty_output_handler(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(query): Query<PtyOutputQuery>,
+) -> Response {
+    let offset = query.offset.unwrap_or(0);
+    let length = query.length.unwrap_or(DEFAULT_OUTPUT_LINES);
+    let compress = query.compress.unwrap_or(true);
+    match state.pty.read_output(&id, offset, length, compress) {
+        Ok(resp) => (StatusCode::OK, Json(resp)).into_response(),
+        Err(err) => (StatusCode::NOT_FOUND, Json(json!({ "error": err }))).into_response(),
+    }
+}
+
+async fn pty_list_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    Json(json!({ "processes": state.pty.list() }))
+}
+
+async fn pty_kill_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+
+    let pty = Arc::clone(&state.pty);
+    let target = id.clone();
+    let res = tokio::task::spawn_blocking(move || pty.kill(&target)).await;
+    match res {
+        Ok(Ok(resp)) => (StatusCode::OK, Json(resp)).into_response(),
+        Ok(Err(err)) => {
+            let status = if err.contains("not found") {
+                StatusCode::NOT_FOUND
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            };
+            (status, Json(json!({ "error": err }))).into_response()
+        }
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("kill task failed: {err}") })),
+        )
+            .into_response(),
+    }
 }
 
 #[cfg(test)]

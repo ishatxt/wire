@@ -2,6 +2,7 @@ use crate::oauth::{
     authorization_server_metadata_handler, authorize_get_handler, authorize_post_handler,
     protected_resource_metadata_handler, token_post_handler, www_authenticate_header,
 };
+use crate::pty_manager::{check_blocked_command, DEFAULT_OUTPUT_LINES};
 use crate::state::AppState;
 use axum::{
     extract::{Path, Query, State},
@@ -13,7 +14,7 @@ use axum::{
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use wire_core::{AccessScope, AuditEvent};
 use wire_mesh::{forward_https_mcp, parse_target_arg};
 use wire_tools::{call_tool_detailed, ToolContext, ToolError};
@@ -466,6 +467,30 @@ async fn dispatch_tool_call(
         };
     }
 
+    // Interactive PTY process manager tools
+    if matches!(
+        name,
+        "start_process"
+            | "interact_process"
+            | "read_process_output"
+            | "list_processes"
+            | "kill_process"
+    ) {
+        return dispatch_pty_tool(
+            state,
+            id,
+            name,
+            args,
+            route_label,
+            ctx,
+            auth_us,
+            session_id,
+            req_path,
+            bytes_in,
+        )
+        .await;
+    }
+
     // Dynamic sandboxed WASM plugin dispatch
     if !ctx.read_only && state.plugins.has_enabled_tool(name).await {
         let start = Instant::now();
@@ -640,6 +665,275 @@ async fn dispatch_tool_call(
                 "id": id,
                 "result": {
                     "content": [{ "type": "text", "text": err.to_string() }],
+                    "isError": true,
+                }
+            })
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn dispatch_pty_tool(
+    state: &AppState,
+    id: Value,
+    name: &str,
+    args: &Value,
+    route_label: &str,
+    ctx: &ToolContext,
+    auth_us: u64,
+    session_id: String,
+    req_path: Option<String>,
+    bytes_in: u64,
+) -> Value {
+    let start = Instant::now();
+    let mut guard_us: u64 = 0;
+
+    let outcome: Result<Value, (&'static str, String)> = match name {
+        "list_processes" => Ok(json!({ "processes": state.pty.list() })),
+        "read_process_output" => {
+            let Some(pty_id) = args.get("session_id").and_then(Value::as_str) else {
+                return rpc_error(id, -32602, "missing required string argument: session_id");
+            };
+            let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let length = args
+                .get("length")
+                .and_then(Value::as_u64)
+                .map(|v| v as usize)
+                .unwrap_or(DEFAULT_OUTPUT_LINES);
+            let compress = args
+                .get("compress")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            state
+                .pty
+                .read_output(pty_id, offset, length, compress)
+                .and_then(|resp| serde_json::to_value(resp).map_err(|e| e.to_string()))
+                .map_err(|e| ("error", e))
+        }
+        "start_process" => {
+            if ctx.read_only {
+                Err(("blocked", "read-only route: start_process is disabled".to_string()))
+            } else {
+                let Some(command) = args.get("command").and_then(Value::as_str) else {
+                    return rpc_error(id, -32602, "missing required string argument: command");
+                };
+                if let Err(reason) = check_blocked_command(command) {
+                    Err(("blocked", reason))
+                } else {
+                    let raw_cwd = args.get("cwd").and_then(Value::as_str).unwrap_or(".");
+                    match ctx.scope.resolve(raw_cwd) {
+                        Err(err) => Err(("blocked", err.to_string())),
+                        Ok(resolved_cwd) => {
+                            let cwd_display = resolved_cwd.display().to_string();
+                            let guard_start = Instant::now();
+                            let approval = state
+                                .guard
+                                .request_approval(
+                                    "start_process",
+                                    route_label,
+                                    &cwd_display,
+                                    "",
+                                    &format!(
+                                        "Start interactive PTY process: {}",
+                                        if command.trim().is_empty() {
+                                            "(default shell)"
+                                        } else {
+                                            command.trim()
+                                        }
+                                    ),
+                                )
+                                .await;
+                            guard_us = guard_start.elapsed().as_micros() as u64;
+                            match approval {
+                                Err(err) => Err(("denied", err)),
+                                Ok(()) => {
+                                    let cols = args
+                                        .get("cols")
+                                        .and_then(Value::as_u64)
+                                        .map(|v| v.clamp(20, 400) as u16);
+                                    let rows = args
+                                        .get("rows")
+                                        .and_then(Value::as_u64)
+                                        .map(|v| v.clamp(5, 200) as u16);
+                                    match state.pty.start(command, &resolved_cwd, cols, rows) {
+                                        Err(err) => Err(("error", err)),
+                                        Ok(pty_id) => {
+                                            tokio::time::sleep(Duration::from_millis(120)).await;
+                                            state
+                                                .pty
+                                                .initial_snapshot(&pty_id)
+                                                .and_then(|resp| {
+                                                    serde_json::to_value(resp)
+                                                        .map_err(|e| e.to_string())
+                                                })
+                                                .map_err(|e| ("error", e))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        "interact_process" => {
+            if ctx.read_only {
+                Err(("blocked", "read-only route: interact_process is disabled".to_string()))
+            } else {
+                let Some(pty_id) = args.get("session_id").and_then(Value::as_str) else {
+                    return rpc_error(id, -32602, "missing required string argument: session_id");
+                };
+                let Some(input) = args.get("input").and_then(Value::as_str) else {
+                    return rpc_error(id, -32602, "missing required string argument: input");
+                };
+                if let Err(reason) = check_blocked_command(input) {
+                    Err(("blocked", reason))
+                } else {
+                    let wait_ms = args
+                        .get("wait_ms")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(200)
+                        .min(5_000);
+                    let compress = args
+                        .get("compress")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(true);
+                    let guard_start = Instant::now();
+                    let approval = state
+                        .guard
+                        .request_approval(
+                            "interact_process",
+                            route_label,
+                            pty_id,
+                            "",
+                            &format!("Send stdin to PTY {pty_id}: {}", input.trim_end()),
+                        )
+                        .await;
+                    guard_us = guard_start.elapsed().as_micros() as u64;
+                    match approval {
+                        Err(err) => Err(("denied", err)),
+                        Ok(()) => match state.pty.write_input(pty_id, input) {
+                            Err(err) => Err(("error", err)),
+                            Ok(offset) => {
+                                if wait_ms > 0 {
+                                    tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+                                }
+                                state
+                                    .pty
+                                    .read_after_interact(pty_id, offset, compress)
+                                    .and_then(|resp| {
+                                        serde_json::to_value(resp).map_err(|e| e.to_string())
+                                    })
+                                    .map_err(|e| ("error", e))
+                            }
+                        },
+                    }
+                }
+            }
+        }
+        "kill_process" => {
+            if ctx.read_only {
+                Err(("blocked", "read-only route: kill_process is disabled".to_string()))
+            } else {
+                let Some(pty_id) = args.get("session_id").and_then(Value::as_str) else {
+                    return rpc_error(id, -32602, "missing required string argument: session_id");
+                };
+                let pty = Arc::clone(&state.pty);
+                let target_id = pty_id.to_string();
+                let res = tokio::task::spawn_blocking(move || pty.kill(&target_id))
+                    .await
+                    .map_err(|e| format!("kill task panicked: {e}"))
+                    .and_then(|inner| inner);
+                res.and_then(|resp| serde_json::to_value(resp).map_err(|e| e.to_string()))
+                    .map_err(|e| ("error", e))
+            }
+        }
+        _ => Err(("error", format!("unknown PTY tool: {name}"))),
+    };
+
+    let total_exec_us = start.elapsed().as_micros() as u64;
+    let exec_us = total_exec_us.saturating_sub(guard_us);
+    let latency_ms = total_exec_us / 1000;
+
+    match outcome {
+        Ok(val) => {
+            let text = serde_json::to_string_pretty(&val).unwrap_or_else(|_| val.to_string());
+            let bytes_out = text.len() as u64;
+            state.events.record_audit(AuditEvent::new(
+                name,
+                route_label,
+                req_path,
+                latency_ms,
+                "ok",
+                None,
+                None,
+                None,
+            ));
+            let _ = state
+                .tracer
+                .record(TraceSpan {
+                    seq: 0,
+                    timestamp: chrono::Utc::now(),
+                    session_id,
+                    route: Some(route_label.to_string()),
+                    target_node: None,
+                    tool: name.to_string(),
+                    args: args.clone(),
+                    status: "ok".to_string(),
+                    total_us: auth_us + total_exec_us,
+                    auth_us,
+                    guard_us,
+                    exec_us,
+                    bytes_in,
+                    bytes_out,
+                    cache_hit: false,
+                })
+                .await;
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "content": [{ "type": "text", "text": text }],
+                    "isError": false,
+                }
+            })
+        }
+        Err((status, message)) => {
+            state.events.record_audit(AuditEvent::new(
+                name,
+                route_label,
+                req_path,
+                latency_ms,
+                status,
+                Some(message.clone()),
+                None,
+                None,
+            ));
+            let _ = state
+                .tracer
+                .record(TraceSpan {
+                    seq: 0,
+                    timestamp: chrono::Utc::now(),
+                    session_id,
+                    route: Some(route_label.to_string()),
+                    target_node: None,
+                    tool: name.to_string(),
+                    args: args.clone(),
+                    status: status.to_string(),
+                    total_us: auth_us + total_exec_us,
+                    auth_us,
+                    guard_us,
+                    exec_us,
+                    bytes_in,
+                    bytes_out: 0,
+                    cache_hit: false,
+                })
+                .await;
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "content": [{ "type": "text", "text": message }],
                     "isError": true,
                 }
             })
