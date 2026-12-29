@@ -1,3 +1,7 @@
+use crate::context_caps::{
+    check_write_line_limit, list_dir_capped, paginate_read, sniff_binary, ContextCaps,
+};
+use crate::fuzzy_edit::{execute_batch_edit, BatchEditEnv, EditError, EditHunk};
 use crate::oauth::{
     authorization_server_metadata_handler, authorize_get_handler, authorize_post_handler,
     protected_resource_metadata_handler, token_post_handler, www_authenticate_header,
@@ -15,7 +19,9 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use wire_core::{AccessScope, AuditEvent};
+use wire_core::{
+    check_path_access, redact_secrets, relative_display, AccessScope, AuditEvent, DeltaResult,
+};
 use wire_mesh::{forward_https_mcp, parse_target_arg};
 use wire_tools::{call_tool_detailed, ToolContext, ToolError};
 use wire_trace::TraceSpan;
@@ -491,6 +497,29 @@ async fn dispatch_tool_call(
         .await;
     }
 
+    // Context-cap guarded read/write/list and three-tier fuzzy/batch edit tools
+    if matches!(
+        name,
+        "read_file" | "write_file" | "list_dir" | "edit_file" | "edit_batch"
+    ) {
+        if let Some(resp) = dispatch_fs_enhanced_tool(
+            state,
+            &id,
+            name,
+            args,
+            route_label,
+            ctx,
+            auth_us,
+            &session_id,
+            req_path.clone(),
+            bytes_in,
+        )
+        .await
+        {
+            return resp;
+        }
+    }
+
     // Dynamic sandboxed WASM plugin dispatch
     if !ctx.read_only && state.plugins.has_enabled_tool(name).await {
         let start = Instant::now();
@@ -939,6 +968,474 @@ async fn dispatch_pty_tool(
             })
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn dispatch_fs_enhanced_tool(
+    state: &AppState,
+    id: &Value,
+    name: &str,
+    args: &Value,
+    route_label: &str,
+    ctx: &ToolContext,
+    auth_us: u64,
+    session_id: &str,
+    req_path: Option<String>,
+    bytes_in: u64,
+) -> Option<Value> {
+    let start = Instant::now();
+    let caps = {
+        let cfg = state.config.read().await;
+        ContextCaps::from_config(&cfg)
+    };
+
+    let outcome: Result<(String, Option<String>, Option<String>, bool, Option<String>), (&'static str, String)> =
+        match name {
+            "read_file" => {
+                let Some(path) = args.get("path").and_then(Value::as_str) else {
+                    return Some(rpc_error(id.clone(), -32602, "missing string parameter 'path'"));
+                };
+                if path.is_empty() {
+                    return Some(rpc_error(id.clone(), -32602, "parameter 'path' must not be empty"));
+                }
+                let start_line = args
+                    .get("offset")
+                    .or_else(|| args.get("start_line"))
+                    .and_then(Value::as_u64)
+                    .and_then(|v| usize::try_from(v).ok());
+                let limit = args
+                    .get("limit")
+                    .and_then(Value::as_u64)
+                    .and_then(|v| usize::try_from(v).ok());
+                let end_line = args
+                    .get("end_line")
+                    .and_then(Value::as_u64)
+                    .and_then(|v| usize::try_from(v).ok());
+                let delta_sess = args
+                    .get("session_id")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty());
+                let delta_only = args
+                    .get("delta_only")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+
+                let resolved = match ctx.scope.resolve(path) {
+                    Ok(p) => p,
+                    Err(e) => return Some(record_and_reply_err(state, id, name, route_label, req_path, auth_us, start, session_id, args, bytes_in, "blocked", &e.to_string()).await),
+                };
+                let rel = relative_display(ctx.scope.base_dir(), &resolved);
+                if let Err(e) = check_path_access(&rel, ctx.sensitive_mode)
+                    .and_then(|_| check_path_access(&resolved.to_string_lossy(), ctx.sensitive_mode))
+                {
+                    return Some(record_and_reply_err(state, id, name, route_label, Some(rel), auth_us, start, session_id, args, bytes_in, "blocked", &e.to_string()).await);
+                }
+
+                let meta = match tokio::fs::metadata(&resolved).await {
+                    Ok(m) => m,
+                    Err(e) => return Some(record_and_reply_err(state, id, name, route_label, Some(rel), auth_us, start, session_id, args, bytes_in, "error", &e.to_string()).await),
+                };
+                if !meta.is_file() {
+                    return Some(record_and_reply_err(state, id, name, route_label, Some(rel.clone()), auth_us, start, session_id, args, bytes_in, "error", &format!("path is not a regular file: {rel}")).await);
+                }
+
+                let bytes = match tokio::fs::read(&resolved).await {
+                    Ok(b) => b,
+                    Err(e) => return Some(record_and_reply_err(state, id, name, route_label, Some(rel), auth_us, start, session_id, args, bytes_in, "error", &e.to_string()).await),
+                };
+                if let Some(bin) = sniff_binary(&bytes, &resolved, &rel) {
+                    let meta_json = serde_json::to_string_pretty(&bin).unwrap_or_else(|_| bin.message.clone());
+                    Ok((meta_json, Some(rel), None, false, None))
+                } else {
+                    match String::from_utf8(bytes) {
+                        Err(_) => Err(("error", format!("file is not valid UTF-8: {rel}"))),
+                        Ok(raw) => {
+                            let is_full_read = start_line.is_none() && end_line.is_none() && limit.is_none();
+                            let redacted_full = redact_secrets(&raw, ctx.sensitive_mode);
+                            if delta_only && is_full_read {
+                                if let (Some(delta), Some(sess)) = (&ctx.delta, delta_sess) {
+                                    match delta.check_and_update(sess, resolved.clone(), &rel, &redacted_full, true) {
+                                        DeltaResult::Unchanged { hash, .. } => {
+                                            return Some(record_and_reply_ok(
+                                                state,
+                                                id,
+                                                name,
+                                                route_label,
+                                                Some(rel.clone()),
+                                                auth_us,
+                                                start,
+                                                session_id,
+                                                args,
+                                                bytes_in,
+                                                format!("# {rel} [UNCHANGED blake3:{}]", &hash[..12.min(hash.len())]),
+                                                None,
+                                                None,
+                                                true,
+                                            ).await);
+                                        }
+                                        DeltaResult::Diff { diff, bytes_saved, .. } => {
+                                            return Some(record_and_reply_ok(
+                                                state,
+                                                id,
+                                                name,
+                                                route_label,
+                                                Some(rel.clone()),
+                                                auth_us,
+                                                start,
+                                                session_id,
+                                                args,
+                                                bytes_in,
+                                                format!("# {rel} [DELTA saved {bytes_saved} bytes]\n{diff}"),
+                                                None,
+                                                None,
+                                                true,
+                                            ).await);
+                                        }
+                                        DeltaResult::Full { .. } => {}
+                                    }
+                                }
+                            } else if is_full_read {
+                                if let (Some(delta), Some(sess)) = (&ctx.delta, delta_sess) {
+                                    let _ = delta.check_and_update(sess, resolved.clone(), &rel, &redacted_full, false);
+                                }
+                            }
+
+                            let numbered = start_line.is_some() || end_line.is_some() || limit.is_some();
+                            match paginate_read(&redacted_full, &rel, start_line, limit, end_line, &caps, numbered) {
+                                Ok(page) => Ok((page.text, Some(rel), None, false, None)),
+                                Err(err) => Err(("error", err)),
+                            }
+                        }
+                    }
+                }
+            }
+            "write_file" => {
+                if ctx.read_only {
+                    return None;
+                }
+                if let Some(content) = args.get("content").and_then(Value::as_str) {
+                    let allow_large = args
+                        .get("allow_large_write")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    let display = req_path.as_deref().unwrap_or("file");
+                    if let Err(err) = check_write_line_limit(content, display, &caps, allow_large) {
+                        Err(("error", err))
+                    } else {
+                        // Delegate valid writes to wire_tools to reuse Guard/Undo/Delta/Index logic.
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            }
+            "list_dir" => {
+                let path = args.get("path").and_then(Value::as_str).unwrap_or(".");
+                let max_entries = args
+                    .get("max_entries")
+                    .and_then(Value::as_u64)
+                    .and_then(|v| usize::try_from(v).ok());
+                let max_depth = args
+                    .get("max_depth")
+                    .and_then(Value::as_u64)
+                    .and_then(|v| usize::try_from(v).ok());
+                let show_hidden = args
+                    .get("show_hidden")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let resolved = match ctx.scope.resolve(path) {
+                    Ok(p) => p,
+                    Err(e) => return Some(record_and_reply_err(state, id, name, route_label, req_path, auth_us, start, session_id, args, bytes_in, "blocked", &e.to_string()).await),
+                };
+                let rel = relative_display(ctx.scope.base_dir(), &resolved);
+                let meta = match tokio::fs::metadata(&resolved).await {
+                    Ok(m) => m,
+                    Err(e) => return Some(record_and_reply_err(state, id, name, route_label, Some(rel), auth_us, start, session_id, args, bytes_in, "error", &e.to_string()).await),
+                };
+                if !meta.is_dir() {
+                    return Some(record_and_reply_err(state, id, name, route_label, Some(rel.clone()), auth_us, start, session_id, args, bytes_in, "error", &format!("path is not a directory: {rel}")).await);
+                }
+                let base_dir = ctx.scope.base_dir().to_path_buf();
+                let rel_clone = rel.clone();
+                let mode = ctx.sensitive_mode;
+                let res = tokio::task::spawn_blocking(move || {
+                    list_dir_capped(
+                        &resolved,
+                        &base_dir,
+                        &rel_clone,
+                        max_depth,
+                        max_entries,
+                        show_hidden,
+                        mode,
+                        &caps,
+                    )
+                })
+                .await;
+                match res {
+                    Ok(Ok(listing)) => {
+                        let text = serde_json::to_string_pretty(&listing).unwrap_or_else(|_| "{}".to_string());
+                        Ok((text, Some(rel), None, false, None))
+                    }
+                    Ok(Err(e)) => Err(("error", e.to_string())),
+                    Err(e) => Err(("error", format!("list_dir task failed: {e}"))),
+                }
+            }
+            "edit_file" => {
+                let Some(path) = args.get("path").and_then(Value::as_str) else {
+                    return Some(rpc_error(id.clone(), -32602, "missing string parameter 'path'"));
+                };
+                let Some(old_text) = args
+                    .get("old_text")
+                    .or_else(|| args.get("old_str"))
+                    .and_then(Value::as_str)
+                else {
+                    return Some(rpc_error(id.clone(), -32602, "missing string parameter 'old_str' / 'old_text'"));
+                };
+                let Some(new_text) = args
+                    .get("new_text")
+                    .or_else(|| args.get("new_str"))
+                    .and_then(Value::as_str)
+                else {
+                    return Some(rpc_error(id.clone(), -32602, "missing string parameter 'new_str' / 'new_text'"));
+                };
+                let replace_all = args.get("replace_all").and_then(Value::as_bool);
+                let expected_replacements = args
+                    .get("expected_replacements")
+                    .and_then(Value::as_u64)
+                    .and_then(|v| usize::try_from(v).ok());
+                let similarity_threshold = args
+                    .get("similarity_threshold")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let dry_run = args
+                    .get("dry_run")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+
+                let hunk = EditHunk {
+                    path: path.to_string(),
+                    old_text: old_text.to_string(),
+                    new_text: new_text.to_string(),
+                    expected_replacements,
+                    similarity_threshold,
+                    replace_all,
+                };
+                let env = BatchEditEnv {
+                    scope: &ctx.scope,
+                    sensitive_mode: ctx.sensitive_mode,
+                    read_only: ctx.read_only,
+                    route_label,
+                    undo: ctx.undo.as_ref(),
+                    guard: ctx.guard.as_ref(),
+                    delta: ctx.delta.as_ref(),
+                    index: ctx.index.as_ref(),
+                };
+                match execute_batch_edit(&env, &[hunk], dry_run, "edit_file").await {
+                    Ok(report) => {
+                        let first = report.files.first();
+                        let undo_id = report.batch_undo_id.clone();
+                        let udiff = first.map(|f| f.unified_diff.clone());
+                        let text = serde_json::to_string_pretty(&report)
+                            .unwrap_or_else(|_| "{}".to_string());
+                        Ok((text, Some(path.to_string()), undo_id, false, udiff))
+                    }
+                    Err(err) => Err((edit_err_status(&err), err.to_structured_message())),
+                }
+            }
+            "edit_batch" => {
+                let Some(edits_val) = args.get("edits") else {
+                    return Some(rpc_error(id.clone(), -32602, "missing required array parameter 'edits'"));
+                };
+                let edits: Vec<EditHunk> = match serde_json::from_value(edits_val.clone()) {
+                    Ok(v) => v,
+                    Err(err) => {
+                        return Some(rpc_error(id.clone(), -32602, &format!("invalid 'edits' array: {err}")));
+                    }
+                };
+                let dry_run = args
+                    .get("dry_run")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let env = BatchEditEnv {
+                    scope: &ctx.scope,
+                    sensitive_mode: ctx.sensitive_mode,
+                    read_only: ctx.read_only,
+                    route_label,
+                    undo: ctx.undo.as_ref(),
+                    guard: ctx.guard.as_ref(),
+                    delta: ctx.delta.as_ref(),
+                    index: ctx.index.as_ref(),
+                };
+                match execute_batch_edit(&env, &edits, dry_run, "edit_batch").await {
+                    Ok(report) => {
+                        let undo_id = report.batch_undo_id.clone();
+                        let text = serde_json::to_string_pretty(&report)
+                            .unwrap_or_else(|_| "{}".to_string());
+                        Ok((text, None, undo_id, false, None))
+                    }
+                    Err(err) => Err((edit_err_status(&err), err.to_structured_message())),
+                }
+            }
+            _ => return None,
+        };
+
+    Some(match outcome {
+        Ok((text, path, snapshot_id, cache_hit, diff)) => {
+            record_and_reply_ok(
+                state,
+                id,
+                name,
+                route_label,
+                path.or(req_path),
+                auth_us,
+                start,
+                session_id,
+                args,
+                bytes_in,
+                text,
+                snapshot_id,
+                diff,
+                cache_hit,
+            )
+            .await
+        }
+        Err((status, msg)) => {
+            record_and_reply_err(
+                state,
+                id,
+                name,
+                route_label,
+                req_path,
+                auth_us,
+                start,
+                session_id,
+                args,
+                bytes_in,
+                status,
+                &msg,
+            )
+            .await
+        }
+    })
+}
+
+fn edit_err_status(err: &EditError) -> &'static str {
+    err.audit_status()
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn record_and_reply_ok(
+    state: &AppState,
+    id: &Value,
+    name: &str,
+    route_label: &str,
+    path: Option<String>,
+    auth_us: u64,
+    start: Instant,
+    session_id: &str,
+    args: &Value,
+    bytes_in: u64,
+    text: String,
+    snapshot_id: Option<String>,
+    diff: Option<String>,
+    cache_hit: bool,
+) -> Value {
+    let exec_us = start.elapsed().as_micros() as u64;
+    let bytes_out = text.len() as u64;
+    state.events.record_audit(AuditEvent::new(
+        name,
+        route_label,
+        path,
+        exec_us / 1000,
+        "ok",
+        None,
+        snapshot_id,
+        diff,
+    ));
+    let _ = state
+        .tracer
+        .record(TraceSpan {
+            seq: 0,
+            timestamp: chrono::Utc::now(),
+            session_id: session_id.to_string(),
+            route: Some(route_label.to_string()),
+            target_node: None,
+            tool: name.to_string(),
+            args: args.clone(),
+            status: "ok".to_string(),
+            total_us: auth_us + exec_us,
+            auth_us,
+            guard_us: 0,
+            exec_us,
+            bytes_in,
+            bytes_out,
+            cache_hit,
+        })
+        .await;
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": {
+            "content": [{ "type": "text", "text": text }],
+            "isError": false,
+        }
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn record_and_reply_err(
+    state: &AppState,
+    id: &Value,
+    name: &str,
+    route_label: &str,
+    path: Option<String>,
+    auth_us: u64,
+    start: Instant,
+    session_id: &str,
+    args: &Value,
+    bytes_in: u64,
+    status: &str,
+    message: &str,
+) -> Value {
+    let exec_us = start.elapsed().as_micros() as u64;
+    state.events.record_audit(AuditEvent::new(
+        name,
+        route_label,
+        path,
+        exec_us / 1000,
+        status,
+        Some(message.to_string()),
+        None,
+        None,
+    ));
+    let _ = state
+        .tracer
+        .record(TraceSpan {
+            seq: 0,
+            timestamp: chrono::Utc::now(),
+            session_id: session_id.to_string(),
+            route: Some(route_label.to_string()),
+            target_node: None,
+            tool: name.to_string(),
+            args: args.clone(),
+            status: status.to_string(),
+            total_us: auth_us + exec_us,
+            auth_us,
+            guard_us: 0,
+            exec_us,
+            bytes_in,
+            bytes_out: 0,
+            cache_hit: false,
+        })
+        .await;
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": {
+            "content": [{ "type": "text", "text": message }],
+            "isError": true,
+        }
+    })
 }
 
 fn rpc_error(id: Value, code: i64, message: &str) -> Value {

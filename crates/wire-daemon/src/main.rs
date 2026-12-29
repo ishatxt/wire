@@ -2,8 +2,10 @@
 
 mod admin;
 mod autostart;
+mod context_caps;
 mod diagnostics;
 mod doctor;
+mod fuzzy_edit;
 mod gpu;
 mod gui_host;
 mod metrics;

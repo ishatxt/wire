@@ -10,7 +10,9 @@ pub mod undo;
 pub use config::{
     default_config_dir, default_config_path, is_valid_slug, load_config, save_config, ConfigError,
     GuardMode, NotifyConfig, RouteConfig, SensitiveMode, TunnelConfig, TunnelMode, WireConfig,
-    DEFAULT_ADMIN_PORT, DEFAULT_BIND, DEFAULT_MCP_PORT, DEFAULT_QUIC_PORT,
+    DEFAULT_ADMIN_PORT, DEFAULT_BIND, DEFAULT_FILE_READ_LINE_LIMIT, DEFAULT_FILE_WRITE_LINE_LIMIT,
+    DEFAULT_MAX_DIR_DEPTH, DEFAULT_MAX_DIR_ENTRIES, DEFAULT_MAX_READ_BYTES, DEFAULT_MCP_PORT,
+    DEFAULT_QUIC_PORT,
 };
 pub use delta::{DeltaCache, DeltaResult, DeltaStats, DEFAULT_DELTA_CAPACITY};
 pub use events::{AuditEvent, EventBus, PendingApprovalView, WireEvent, MAX_AUDIT_EVENTS};

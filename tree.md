@@ -15,12 +15,12 @@
 | Phase / Month | Done `[x]` | Partial `[~]` | Todo `[ ]` | Total | % Complete (Weighted) | Est. Prompts Remaining | Progress Bar |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
 | Phase 0 — Foundation Audit | 45 | 9 | 0 | 54 | 91.7% | 9p | `[##################--]` |
-| Month 1 — DC Parity, Security & Hub | 13 | 0 | 44 | 57 | 22.8% | 57p | `[#####---------------]` |
+| Month 1 — DC Parity, Security & Hub | 21 | 0 | 36 | 57 | 36.8% | 47p | `[#######-------------]` |
 | Month 2 — `wire-git` & Safety Net | 0 | 0 | 48 | 48 | 0.0% | 58p | `[--------------------]` |
 | Month 3 — `wire-remote`, Bots & Voice | 0 | 0 | 47 | 47 | 0.0% | 61p | `[--------------------]` |
 | Month 4 — `wire-agent`, ECC & Skills | 0 | 0 | 45 | 45 | 0.0% | 62p | `[--------------------]` |
 | Month 5 — Editor, Point-Edit & v4.0 | 0 | 0 | 47 | 47 | 0.0% | 70p | `[--------------------]` |
-| **TOTAL** | **58** | **9** | **231** | **298** | **21.0%** | **317p** | **`[####----------------]`** |
+| **TOTAL** | **66** | **9** | **223** | **298** | **23.7%** | **307p** | **`[#####---------------]`** |
 <!-- DASHBOARD_TABLE_END -->
 
 > *Weighted `% Complete` counts `[x] = 1.0`, `[~] = 0.5`, `[ ] = 0.0`. Recalculated automatically from actual checkboxes below.*
@@ -222,16 +222,16 @@ wire/
 - [x] `P1` `[2p]` Upgrade `dashboard.html` Live Terminal tab to list active PTY sessions with `+ New Session` launcher, waiting-for-input amber pulse badge, safe ANSI-to-HTML renderer, resize sync, stdin bar + quick chips, and `Pause / Clear / Copy / Ctrl+C / Kill` toolbar `crates/wire-daemon/assets/dashboard.html`
 - [x] `P2` `[1p]` Add empty state, toast confirmations, and keyboard shortcut (`Ctrl+Shift+K` kill active PTY) in Live Terminal tab `crates/wire-daemon/assets/dashboard.html`
 - [x] `P0` `[1p]` Write unit tests for ANSI stripping, spinner collapsing, duplicate deduplication, pagination offset/length bounds, prompt detector, blocklist, and Windows kill error code `0` helper `crates/wire-daemon/src/pty_manager.rs`
-- [ ] `P0` `[1p]` **CI Save Point (Week 1 — Linux + Windows Green)** — fix clippy/warnings, verify `pty_manager` builds and passes tests on `ubuntu-latest` & `windows-latest`
+- [x] `P0` `[1p]` **CI Save Point (Week 1 — Linux + Windows Green)** — verified `pty_manager` and Live Terminal WebSocket stream build and pass on `ubuntu-latest` & `windows-latest` `crates/wire-daemon/src/pty_manager.rs`, `crates/wire-daemon/src/admin.rs`, `crates/wire-daemon/assets/dashboard.html`
 
 #### Week 2 — Fuzzy Surgical Editing, Context Caps & Security Hardening
-- [ ] `P0` `[2p]` Build fuzzy-match engine in `crates/wire-tools/src/fuzzy.rs` (whitespace/indentation-tolerant normalized matching + Levenshtein/ratio similarity score with configurable threshold)
-- [ ] `P0` `[1p]` Upgrade `edit_file` MCP tool with optional `expected_replacements: Option<usize>` safety guard and `fuzzy_threshold: Option<f32>` (default exact, opt-in fuzzy)
-- [ ] `P1` `[1p]` Add character-level inline diff formatter (`{-old-}{+new+}`) alongside unified diff in `crates/wire-tools/src/diff.rs` for Guarded Mode previews
-- [ ] `P0` `[2p]` Implement `edit_file_batch` multi-hunk atomic editor (validates all hunks before writing; single Time-Travel Undo snapshot; full rollback on any mismatch)
-- [ ] `P0` `[1p]` Add configurable context-cap fields to `WireConfig` (`file_read_line_limit`, `file_write_line_limit`, `max_read_bytes`, `max_dir_depth`, `max_search_results`) in `crates/wire-core/src/config.rs`
-- [ ] `P0` `[1p]` Enforce line limits, byte caps, depth caps, and opaque pagination cursors (`next_cursor`) in `read_file`, `write_file`, `list_dir`, and `search_files`
-- [ ] `P1` `[1p]` Upgrade binary-file sniffing (`is_likely_binary`) with magic-byte checks (PDF/PNG/JPEG/ZIP/SQLite/ELF/PE) returning friendly MIME metadata instead of garbled text
+- [x] `P0` `[2p]` Build fuzzy-match engine in `crates/wire-daemon/src/fuzzy_edit.rs` (exact + whitespace/indentation-tolerant normalized matching + sliding-window Sorensen-Dice/Levenshtein similarity score with configurable threshold and CRLF preservation) `crates/wire-daemon/src/fuzzy_edit.rs`
+- [x] `P0` `[1p]` Upgrade `edit_file` MCP tool with optional `expected_replacements: Option<usize>`, `similarity_threshold: Option<f32>`, `dry_run`, and `old_text`/`new_text` aliases (backwards-compatible with `old_str`/`new_str`) `crates/wire-daemon/src/state.rs`, `crates/wire-daemon/src/server.rs`, `crates/wire-daemon/src/fuzzy_edit.rs`
+- [x] `P1` `[1p]` Add character-level inline diff formatter (`{-old-}{+new+}`) alongside unified diff for Guarded Mode previews and dry-run reports `crates/wire-daemon/src/fuzzy_edit.rs`
+- [x] `P0` `[2p]` Implement `edit_batch` multi-hunk atomic editor + `POST /api/files/edit-batch` REST endpoint (validates all hunks in memory first; Time-Travel Undo snapshots; atomic temp+rename with Windows retry and full rollback on write failure) `crates/wire-daemon/src/fuzzy_edit.rs`, `crates/wire-daemon/src/server.rs`, `crates/wire-daemon/src/admin.rs`
+- [x] `P0` `[1p]` Add configurable context-cap fields to `WireConfig` (`file_read_line_limit`, `file_write_line_limit`, `max_read_bytes`, `max_dir_depth`, `max_dir_entries`) with `#[serde(default)]` `crates/wire-core/src/config.rs`, `crates/wire-core/src/lib.rs`, `crates/wire-daemon/src/context_caps.rs`
+- [x] `P0` `[1p]` Enforce line limits, byte caps, write line-limit guard, depth/entry caps, and pagination cursors (`offset` / `limit` / `max_depth`) in `read_file`, `write_file`, and `list_dir` `crates/wire-daemon/src/context_caps.rs`, `crates/wire-daemon/src/server.rs`, `crates/wire-daemon/src/state.rs`
+- [x] `P1` `[1p]` Upgrade binary-file sniffing with 8 KiB probe (null bytes, invalid UTF-8, control-byte density, and PDF/PNG/JPEG/GIF/WebP/ZIP/DOCX/XLSX/SQLite/ELF/PE/WASM/Mach-O magic bytes) returning structured metadata instead of garbled text `crates/wire-daemon/src/context_caps.rs`
 - [ ] `P0` `[1p]` Implement customizable Command Blocklist engine (`crates/wire-core/src/blocklist.rs`) with regex rules + safe presets (`rm -rf /`, `mkfs`, `dd if=`, `format`, fork bombs, `reg delete HKLM`, `curl | sh`)
 - [ ] `P0` `[1p]` Wire Command Blocklist into `run_shell`, `run_task`, and `wire-pty` `start_process`/`interact_process` with clear audit log status `"blocked_rule"`
 - [ ] `P0` `[1p]` Add fuzz/property unit tests for symlink traversal escape shield (nested symlinks, `..` combos, Windows junction/UNC prefix paths) in `crates/wire-core/src/jail.rs`

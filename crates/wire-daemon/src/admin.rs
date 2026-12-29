@@ -1,3 +1,4 @@
+use crate::fuzzy_edit::{execute_batch_edit, BatchEditEnv, EditError, EditHunk};
 use crate::metrics::{MAX_METRICS_BUCKETS, METRICS_SAMPLE_INTERVAL_SECS};
 use crate::pty_manager::{check_blocked_command, DEFAULT_OUTPUT_LINES, WS_SNAPSHOT_LINES};
 use crate::state::AppState;
@@ -108,6 +109,7 @@ pub fn build_admin_router(state: Arc<AppState>) -> Router {
         .route("/api/pty/{id}/output", get(pty_output_handler))
         .route("/api/pty/{id}/ws", get(pty_ws_handler))
         .route("/api/pty/{id}", delete(pty_kill_handler))
+        .route("/api/files/edit-batch", post(files_edit_batch_handler))
         .route("/api/fleet", get(fleet_list_handler))
         .route("/api/fleet/token", post(fleet_token_handler))
         .route("/api/fleet/join", post(fleet_join_handler))
@@ -1886,6 +1888,98 @@ async fn handle_pty_ws(
                     _ => {}
                 }
             }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct EditBatchReq {
+    edits: Vec<EditHunk>,
+    #[serde(default)]
+    dry_run: bool,
+    #[serde(default)]
+    route: Option<String>,
+}
+
+async fn files_edit_batch_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<EditBatchReq>,
+) -> Response {
+    let cfg = state.config.read().await.clone();
+    if let Some(resp) = check_same_origin(&headers, cfg.admin_port) {
+        return resp;
+    }
+    if state.auth.is_panic() {
+        return (
+            StatusCode::LOCKED,
+            Json(json!({ "error": "panic lock is active" })),
+        )
+            .into_response();
+    }
+
+    let (scope, route_label, sensitive_mode, read_only) = match body.route.as_deref() {
+        Some(slug) if !slug.trim().is_empty() => {
+            if !is_valid_slug(slug) {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": "invalid route slug" })),
+                )
+                    .into_response();
+            }
+            let Some(route) = cfg.routes.get(slug) else {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({ "error": format!("route '{slug}' not found") })),
+                )
+                    .into_response();
+            };
+            (
+                AccessScope::Jailed {
+                    slug: slug.to_string(),
+                    root: route.path.clone(),
+                },
+                format!("d/{slug}"),
+                route.sensitive_mode.unwrap_or(cfg.sensitive_mode),
+                route.read_only,
+            )
+        }
+        _ => (
+            AccessScope::Global {
+                root: cfg.default_root.clone(),
+                allow_all_partitions: cfg.allow_all_partitions,
+            },
+            "global".to_string(),
+            cfg.sensitive_mode,
+            false,
+        ),
+    };
+
+    let env = BatchEditEnv {
+        scope: &scope,
+        sensitive_mode,
+        read_only,
+        route_label: &route_label,
+        undo: Some(&state.undo),
+        guard: Some(&state.guard),
+        delta: Some(&state.delta),
+        index: Some(&state.index),
+    };
+
+    match execute_batch_edit(&env, &body.edits, body.dry_run, "edit_batch").await {
+        Ok(report) => (StatusCode::OK, Json(report)).into_response(),
+        Err(err) => {
+            let status = match &err {
+                EditError::InvalidInput(_) => StatusCode::BAD_REQUEST,
+                EditError::MatchMismatch { .. } => StatusCode::CONFLICT,
+                EditError::Binary(_) => StatusCode::UNPROCESSABLE_ENTITY,
+                EditError::Denied(_) | EditError::Blocked(_) => StatusCode::FORBIDDEN,
+                EditError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            };
+            let msg = err.to_structured_message();
+            let body_json = serde_json::from_str::<Value>(&msg)
+                .unwrap_or_else(|_| json!({ "error": msg }));
+            (status, Json(body_json)).into_response()
         }
     }
 }

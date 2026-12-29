@@ -198,8 +198,10 @@ impl AppState {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
+        augment_core_tool_schemas(&mut tools);
         tools.extend(pty_mcp_tool_definitions(read_only));
         if !read_only {
+            tools.push(edit_batch_tool_definition());
             tools.extend(self.plugins.mcp_tool_definitions().await);
         }
         let payload = json!({ "tools": tools });
@@ -209,6 +211,92 @@ impl AppState {
         *cache.write().await = Some(bytes.clone());
         bytes
     }
+}
+
+fn augment_core_tool_schemas(tools: &mut [Value]) {
+    for tool in tools.iter_mut() {
+        let Some(name) = tool.get("name").and_then(Value::as_str).map(str::to_string) else {
+            continue;
+        };
+        let Some(props) = tool
+            .get_mut("inputSchema")
+            .and_then(|s| s.get_mut("properties"))
+            .and_then(Value::as_object_mut)
+        else {
+            continue;
+        };
+
+        match name.as_str() {
+            "read_file" => {
+                props.insert(
+                    "offset".to_string(),
+                    json!({ "type": "integer", "minimum": 1, "description": "Optional 1-based line offset cursor (alias for start_line)." }),
+                );
+                props.insert(
+                    "limit".to_string(),
+                    json!({ "type": "integer", "minimum": 1, "description": "Optional maximum lines to return (capped by file_read_line_limit)." }),
+                );
+            }
+            "write_file" => {
+                props.insert(
+                    "allow_large_write".to_string(),
+                    json!({ "type": "boolean", "default": false, "description": "Override file_write_line_limit for intentional full-file rewrites." }),
+                );
+            }
+            "list_dir" => {
+                props.insert(
+                    "max_depth".to_string(),
+                    json!({ "type": "integer", "minimum": 1, "maximum": 16, "description": "Optional recursive depth cap (defaults to config max_dir_depth)." }),
+                );
+            }
+            "edit_file" => {
+                props.insert(
+                    "expected_replacements".to_string(),
+                    json!({ "type": "integer", "minimum": 1, "default": 1, "description": "Safety guard: abort without writing if match count differs." }),
+                );
+                props.insert(
+                    "similarity_threshold".to_string(),
+                    json!({ "type": "number", "minimum": 0.0, "maximum": 1.0, "default": 0.85, "description": "Fuzzy match threshold for Tier 3 fallback." }),
+                );
+                props.insert(
+                    "dry_run".to_string(),
+                    json!({ "type": "boolean", "default": false, "description": "Preview inline {-old-}{+new+} diff and similarity without modifying disk." }),
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+fn edit_batch_tool_definition() -> Value {
+    json!({
+        "name": "edit_batch",
+        "description": "Apply multiple exact, whitespace-normalized, or fuzzy surgical edits atomically across one or more jailed files with rollback and Time-Travel Undo.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "edits": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "Ordered list of surgical hunks to apply atomically.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "path": { "type": "string", "description": "Target file path within jail." },
+                            "old_text": { "type": "string", "description": "Text block to match (exact, whitespace-normalized, or fuzzy)." },
+                            "new_text": { "type": "string", "description": "Replacement text block." },
+                            "expected_replacements": { "type": "integer", "minimum": 1, "default": 1 },
+                            "similarity_threshold": { "type": "number", "minimum": 0.0, "maximum": 1.0, "default": 0.85 },
+                            "replace_all": { "type": "boolean", "default": false }
+                        },
+                        "required": ["path", "old_text", "new_text"]
+                    }
+                },
+                "dry_run": { "type": "boolean", "default": false, "description": "Validate and preview all hunks without writing to disk." }
+            },
+            "required": ["edits"]
+        }
+    })
 }
 
 fn pty_mcp_tool_definitions(read_only: bool) -> Vec<Value> {

@@ -10,6 +10,11 @@ pub const DEFAULT_BIND: &str = "127.0.0.1";
 pub const DEFAULT_ADMIN_PORT: u16 = 5555;
 pub const DEFAULT_MCP_PORT: u16 = 55555;
 pub const DEFAULT_QUIC_PORT: u16 = 55556;
+pub const DEFAULT_FILE_READ_LINE_LIMIT: usize = 400;
+pub const DEFAULT_FILE_WRITE_LINE_LIMIT: usize = 600;
+pub const DEFAULT_MAX_READ_BYTES: usize = 131_072;
+pub const DEFAULT_MAX_DIR_DEPTH: usize = 4;
+pub const DEFAULT_MAX_DIR_ENTRIES: usize = 200;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -149,6 +154,11 @@ pub struct WireConfig {
     pub guard_mode: GuardMode,
     pub tunnel: TunnelConfig,
     pub notify: NotifyConfig,
+    pub file_read_line_limit: usize,
+    pub file_write_line_limit: usize,
+    pub max_read_bytes: usize,
+    pub max_dir_depth: usize,
+    pub max_dir_entries: usize,
     pub routes: BTreeMap<String, RouteConfig>,
 }
 
@@ -168,6 +178,11 @@ impl Default for WireConfig {
             guard_mode: GuardMode::Turbo,
             tunnel: TunnelConfig::default(),
             notify: NotifyConfig::default(),
+            file_read_line_limit: DEFAULT_FILE_READ_LINE_LIMIT,
+            file_write_line_limit: DEFAULT_FILE_WRITE_LINE_LIMIT,
+            max_read_bytes: DEFAULT_MAX_READ_BYTES,
+            max_dir_depth: DEFAULT_MAX_DIR_DEPTH,
+            max_dir_entries: DEFAULT_MAX_DIR_ENTRIES,
             routes: BTreeMap::new(),
         }
     }
