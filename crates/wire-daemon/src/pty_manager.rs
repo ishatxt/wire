@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::thread;
 use std::time::{Duration, Instant};
+use tokio::sync::broadcast;
 
 /// Maximum buffered scrollback size per PTY session (2 MiB).
 pub const MAX_SCROLLBACK_BYTES: usize = 2 * 1024 * 1024;
@@ -29,6 +30,10 @@ pub const DEFAULT_ROWS: u16 = 32;
 const EXITED_SESSION_TTL: Duration = Duration::from_secs(30 * 60);
 /// Cap the number of exited sessions retained in memory.
 const MAX_EXITED_SESSIONS: usize = 32;
+/// Bounded per-session live event fan-out buffer for WebSocket subscribers.
+const PTY_EVENT_CHANNEL_CAPACITY: usize = 256;
+/// Number of trailing scrollback lines included in a WebSocket connect snapshot.
+pub const WS_SNAPSHOT_LINES: usize = 500;
 
 fn lock_unpoisoned<T>(mutex: &StdMutex<T>) -> std::sync::MutexGuard<'_, T> {
     match mutex.lock() {
@@ -152,9 +157,9 @@ impl ScrollbackBuffer {
         }
     }
 
-    fn push_bytes(&mut self, chunk: &[u8]) {
+    fn push_bytes(&mut self, chunk: &[u8]) -> String {
         if chunk.is_empty() {
-            return;
+            return String::new();
         }
         self.last_output_at = Instant::now();
 
@@ -169,11 +174,13 @@ impl ScrollbackBuffer {
             &combined
         };
 
+        let mut decoded = String::with_capacity(data.len());
         let mut rest = data;
         loop {
             match std::str::from_utf8(rest) {
                 Ok(valid) => {
                     self.push_str(valid);
+                    decoded.push_str(valid);
                     break;
                 }
                 Err(err) => {
@@ -181,11 +188,13 @@ impl ScrollbackBuffer {
                     if valid_up_to > 0 {
                         if let Ok(valid) = std::str::from_utf8(&rest[..valid_up_to]) {
                             self.push_str(valid);
+                            decoded.push_str(valid);
                         }
                     }
                     if let Some(error_len) = err.error_len() {
                         // Invalid byte sequence — substitute replacement char and continue.
                         self.push_str("\u{FFFD}");
+                        decoded.push('\u{FFFD}');
                         rest = &rest[valid_up_to + error_len..];
                     } else {
                         // Incomplete UTF-8 sequence split across read boundary; stash up to 3 bytes.
@@ -194,12 +203,14 @@ impl ScrollbackBuffer {
                             self.pending_utf8.extend_from_slice(tail);
                         } else {
                             self.push_str("\u{FFFD}");
+                            decoded.push('\u{FFFD}');
                         }
                         break;
                     }
                 }
             }
         }
+        decoded
     }
 
     fn push_str(&mut self, text: &str) {
@@ -480,6 +491,33 @@ pub struct KillProcessResponse {
     pub exit_code: Option<u32>,
 }
 
+/// Real-time event broadcast to WebSocket subscribers attached to a PTY session.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PtyEvent {
+    Output {
+        data: String,
+    },
+    Status {
+        is_running: bool,
+        waiting_for_input: bool,
+        exit_code: Option<i32>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PtySnapshotResponse {
+    pub session_id: String,
+    pub pid: Option<u32>,
+    pub command: String,
+    pub cwd: String,
+    pub lines: Vec<String>,
+    pub total_lines: usize,
+    pub is_running: bool,
+    pub waiting_for_input: bool,
+    pub exit_code: Option<i32>,
+}
+
 struct SessionLifecycle {
     is_running: bool,
     exit_code: Option<u32>,
@@ -499,26 +537,99 @@ struct PtySession {
     scrollback: Arc<StdMutex<ScrollbackBuffer>>,
     killer: StdMutex<Box<dyn ChildKiller + Send + Sync>>,
     lifecycle: Arc<StdMutex<SessionLifecycle>>,
+    events_tx: broadcast::Sender<PtyEvent>,
 }
 
 impl PtySession {
     fn poll_exit(&self) -> (bool, Option<u32>) {
-        let mut life = lock_unpoisoned(&self.lifecycle);
-        if life.is_running {
-            let exit_status = life
-                .child
-                .as_mut()
-                .and_then(|child| child.try_wait().ok().flatten());
-            if let Some(status) = exit_status {
-                life.is_running = false;
-                life.exit_code = Some(status.exit_code());
-                life.exited_at = Some(Instant::now());
-                life.child = None;
-                life.writer = None;
-                life.master = None;
+        let mut exited_now = false;
+        let result = {
+            let mut life = lock_unpoisoned(&self.lifecycle);
+            if life.is_running {
+                let exit_status = life
+                    .child
+                    .as_mut()
+                    .and_then(|child| child.try_wait().ok().flatten());
+                if let Some(status) = exit_status {
+                    life.is_running = false;
+                    life.exit_code = Some(status.exit_code());
+                    life.exited_at = Some(Instant::now());
+                    life.child = None;
+                    life.writer = None;
+                    life.master = None;
+                    exited_now = true;
+                }
             }
+            (life.is_running, life.exit_code)
+        };
+        if exited_now {
+            let _ = self.events_tx.send(PtyEvent::Status {
+                is_running: false,
+                waiting_for_input: false,
+                exit_code: result.1.map(|c| c as i32),
+            });
         }
-        (life.is_running, life.exit_code)
+        result
+    }
+
+    fn status_tuple(&self) -> (bool, bool, Option<i32>) {
+        let (is_running, exit_code) = self.poll_exit();
+        let waiting_for_input = if is_running {
+            let buf = lock_unpoisoned(&self.scrollback);
+            detect_waiting_for_input(
+                true,
+                buf.last_output_elapsed_ms(),
+                buf.tail_line(),
+                INPUT_WAIT_QUIET_MS,
+            )
+        } else {
+            false
+        };
+        (is_running, waiting_for_input, exit_code.map(|c| c as i32))
+    }
+
+    fn ws_snapshot(&self, max_lines: usize) -> PtySnapshotResponse {
+        let (is_running, exit_code) = self.poll_exit();
+        let buf = lock_unpoisoned(&self.scrollback);
+        let total_lines = buf.total_lines();
+        let clamped_max = max_lines.clamp(1, MAX_OUTPUT_LINES);
+        let offset = total_lines.saturating_sub(clamped_max);
+        let (lines, total_lines, _) = buf.read_page(offset, clamped_max);
+        let waiting_for_input = detect_waiting_for_input(
+            is_running,
+            buf.last_output_elapsed_ms(),
+            buf.tail_line(),
+            INPUT_WAIT_QUIET_MS,
+        );
+        PtySnapshotResponse {
+            session_id: self.id.clone(),
+            pid: self.pid,
+            command: self.command.clone(),
+            cwd: self.cwd.clone(),
+            lines,
+            total_lines,
+            is_running,
+            waiting_for_input,
+            exit_code: exit_code.map(|c| c as i32),
+        }
+    }
+
+    fn resize(&self, cols: u16, rows: u16) {
+        let (running, _) = self.poll_exit();
+        if !running {
+            return;
+        }
+        let size = PtySize {
+            rows: rows.clamp(5, 200),
+            cols: cols.clamp(20, 400),
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        let life = lock_unpoisoned(&self.lifecycle);
+        if let Some(ref master) = life.master {
+            // Benign resize errors (e.g. racing exit or ConPTY quirk) are safely ignored.
+            let _ = master.resize(size);
+        }
     }
 
     fn write_input(&self, input: &str) -> Result<usize, String> {
@@ -537,9 +648,19 @@ impl PtySession {
         writer
             .flush()
             .map_err(|e| format!("failed to flush stdin: {e}"))?;
+        drop(life);
 
-        let buf = lock_unpoisoned(&self.scrollback);
-        Ok(buf.total_lines())
+        let total = {
+            let mut buf = lock_unpoisoned(&self.scrollback);
+            buf.last_output_at = Instant::now();
+            buf.total_lines()
+        };
+        let _ = self.events_tx.send(PtyEvent::Status {
+            is_running: true,
+            waiting_for_input: false,
+            exit_code: None,
+        });
+        Ok(total)
     }
 
     fn read_output(&self, offset: usize, length: usize, compress: bool) -> ReadOutputResponse {
@@ -664,6 +785,12 @@ impl PtySession {
                 return Err(format!("failed to terminate session '{}': {err}", self.id));
             }
         }
+
+        let _ = self.events_tx.send(PtyEvent::Status {
+            is_running: false,
+            waiting_for_input: false,
+            exit_code: exit_code.map(|c| c as i32),
+        });
 
         Ok(KillProcessResponse {
             session_id: self.id.clone(),
@@ -817,6 +944,7 @@ impl PtyManager {
             writer: Some(writer),
         }));
 
+        let (events_tx, _) = broadcast::channel(PTY_EVENT_CHANNEL_CAPACITY);
         let session = Arc::new(PtySession {
             id: id.clone(),
             command: if command.trim().is_empty() {
@@ -831,10 +959,12 @@ impl PtyManager {
             scrollback: Arc::clone(&scrollback),
             killer: StdMutex::new(killer),
             lifecycle: Arc::clone(&lifecycle),
+            events_tx: events_tx.clone(),
         });
 
         let reader_buf = Arc::clone(&scrollback);
         let reader_life = Arc::clone(&lifecycle);
+        let reader_tx = events_tx;
         let thread_name = format!("wire-pty-{id}");
         let _ = thread::Builder::new().name(thread_name).spawn(move || {
             let mut chunk = [0u8; 4096];
@@ -842,8 +972,13 @@ impl PtyManager {
                 match reader.read(&mut chunk) {
                     Ok(0) => break,
                     Ok(n) => {
-                        let mut buf = lock_unpoisoned(&reader_buf);
-                        buf.push_bytes(&chunk[..n]);
+                        let decoded = {
+                            let mut buf = lock_unpoisoned(&reader_buf);
+                            buf.push_bytes(&chunk[..n])
+                        };
+                        if !decoded.is_empty() {
+                            let _ = reader_tx.send(PtyEvent::Output { data: decoded });
+                        }
                     }
                     Err(ref err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
                     Err(_) => break,
@@ -851,6 +986,8 @@ impl PtyManager {
             }
 
             // Reap child status once output stream closes.
+            let mut final_code: Option<u32> = None;
+            let mut emit_exit = false;
             for _ in 0..10 {
                 let mut life = lock_unpoisoned(&reader_life);
                 if !life.is_running {
@@ -861,23 +998,37 @@ impl PtyManager {
                     .as_mut()
                     .and_then(|c| c.try_wait().ok().flatten());
                 if let Some(st) = status {
+                    let code = st.exit_code();
                     life.is_running = false;
-                    life.exit_code = Some(st.exit_code());
+                    life.exit_code = Some(code);
                     life.exited_at = Some(Instant::now());
                     life.child = None;
                     life.writer = None;
                     life.master = None;
+                    final_code = Some(code);
+                    emit_exit = true;
                     break;
                 }
                 drop(life);
                 thread::sleep(Duration::from_millis(10));
             }
-            let mut life = lock_unpoisoned(&reader_life);
-            if life.is_running {
-                life.is_running = false;
-                life.exited_at = Some(Instant::now());
-                life.writer = None;
-                life.master = None;
+            {
+                let mut life = lock_unpoisoned(&reader_life);
+                if life.is_running {
+                    life.is_running = false;
+                    life.exited_at = Some(Instant::now());
+                    life.writer = None;
+                    life.master = None;
+                    final_code = life.exit_code;
+                    emit_exit = true;
+                }
+            }
+            if emit_exit {
+                let _ = reader_tx.send(PtyEvent::Status {
+                    is_running: false,
+                    waiting_for_input: false,
+                    exit_code: final_code.map(|c| c as i32),
+                });
             }
         });
 
@@ -949,6 +1100,30 @@ impl PtyManager {
     ) -> Result<ReadOutputResponse, String> {
         let session = self.get(id)?;
         Ok(session.read_output(offset, length, compress))
+    }
+
+    /// Subscribe to live broadcast output/status events for a PTY session.
+    pub fn subscribe(&self, id: &str) -> Result<broadcast::Receiver<PtyEvent>, String> {
+        let session = self.get(id)?;
+        Ok(session.events_tx.subscribe())
+    }
+
+    /// Capture the trailing scrollback lines and status for a fresh WebSocket attach.
+    pub fn ws_snapshot(&self, id: &str, max_lines: usize) -> Result<PtySnapshotResponse, String> {
+        let session = self.get(id)?;
+        Ok(session.ws_snapshot(max_lines))
+    }
+
+    /// Return `(is_running, waiting_for_input, exit_code)` if the session exists.
+    pub fn status_tuple(&self, id: &str) -> Option<(bool, bool, Option<i32>)> {
+        self.get(id).ok().map(|s| s.status_tuple())
+    }
+
+    /// Resize a running PTY session, safely ignoring benign platform errors.
+    pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
+        let session = self.get(id)?;
+        session.resize(cols, rows);
+        Ok(())
     }
 
     pub fn list(&self) -> Vec<ProcessSummary> {
@@ -1061,5 +1236,34 @@ mod tests {
         assert!(!is_benign_kill_error(Some(5), true));
         assert!(!is_benign_kill_error(None, true));
         assert!(!is_benign_kill_error(Some(0), false));
+    }
+
+    #[test]
+    fn decodes_split_utf8_and_serializes_pty_events() {
+        let mut buf = ScrollbackBuffer::new();
+        // Split 3-byte UTF-8 '×' (C3 97 is 2-byte; '€' is E2 82 AC) across reads.
+        let part1 = buf.push_bytes(&[b'o', b'k', b' ', 0xE2, 0x82]);
+        let part2 = buf.push_bytes(&[0xAC, b'\n']);
+        assert_eq!(part1, "ok ");
+        assert_eq!(part2, "€\n");
+        assert_eq!(buf.read_page(0, 10).0, vec!["ok €"]);
+
+        let out_json = serde_json::to_value(PtyEvent::Output {
+            data: "hello\r\n".to_string(),
+        })
+        .unwrap();
+        assert_eq!(out_json["type"], "output");
+        assert_eq!(out_json["data"], "hello\r\n");
+
+        let status_json = serde_json::to_value(PtyEvent::Status {
+            is_running: true,
+            waiting_for_input: true,
+            exit_code: None,
+        })
+        .unwrap();
+        assert_eq!(status_json["type"], "status");
+        assert_eq!(status_json["is_running"], true);
+        assert_eq!(status_json["waiting_for_input"], true);
+        assert!(status_json["exit_code"].is_null());
     }
 }

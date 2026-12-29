@@ -15,12 +15,12 @@
 | Phase / Month | Done `[x]` | Partial `[~]` | Todo `[ ]` | Total | % Complete (Weighted) | Est. Prompts Remaining | Progress Bar |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
 | Phase 0 — Foundation Audit | 45 | 9 | 0 | 54 | 91.7% | 9p | `[##################--]` |
-| Month 1 — DC Parity, Security & Hub | 10 | 1 | 46 | 57 | 18.4% | 61p | `[####----------------]` |
+| Month 1 — DC Parity, Security & Hub | 13 | 0 | 44 | 57 | 22.8% | 57p | `[#####---------------]` |
 | Month 2 — `wire-git` & Safety Net | 0 | 0 | 48 | 48 | 0.0% | 58p | `[--------------------]` |
 | Month 3 — `wire-remote`, Bots & Voice | 0 | 0 | 47 | 47 | 0.0% | 61p | `[--------------------]` |
 | Month 4 — `wire-agent`, ECC & Skills | 0 | 0 | 45 | 45 | 0.0% | 62p | `[--------------------]` |
 | Month 5 — Editor, Point-Edit & v4.0 | 0 | 0 | 47 | 47 | 0.0% | 70p | `[--------------------]` |
-| **TOTAL** | **55** | **10** | **233** | **298** | **20.1%** | **321p** | **`[####----------------]`** |
+| **TOTAL** | **58** | **9** | **231** | **298** | **21.0%** | **317p** | **`[####----------------]`** |
 <!-- DASHBOARD_TABLE_END -->
 
 > *Weighted `% Complete` counts `[x] = 1.0`, `[~] = 0.5`, `[ ] = 0.0`. Recalculated automatically from actual checkboxes below.*
@@ -218,9 +218,9 @@ wire/
 - [x] `P0` `[1p]` Wire `list_processes` and `kill_process` MCP tools plus automatic exited-session TTL cleanup and Panic Lock / shutdown teardown `crates/wire-daemon/src/pty_manager.rs`, `crates/wire-daemon/src/server.rs`, `crates/wire-daemon/src/main.rs`, `crates/wire-daemon/src/gui_host.rs`
 - [x] `P1` `[1p]` Implement prompt/input-wait detector (`400ms` quiet window + `>`, `$`, `?`, `:`, `[y/N]`, `(y/n)`, `Password:` heuristics) `crates/wire-daemon/src/pty_manager.rs`
 - [x] `P1` `[1p]` Add Terminal Output Compressor (`strip_ansi`, collapse `\r` progress/spinner frames, deduplicate consecutive repeated lines with `×N` counts) `crates/wire-daemon/src/pty_manager.rs`
-- [~] `P1` `[1p]` Add Admin REST endpoints (`POST /api/pty/start`, `POST /api/pty/{id}/input`, `GET /api/pty/{id}/output`, `GET /api/pty/list`, `DELETE /api/pty/{id}`) — REST routes complete in `crates/wire-daemon/src/admin.rs`; live WebSocket stream (`/api/ws/pty/{id}`) + resize remaining in Part B
-- [ ] `P1` `[2p]` Upgrade `dashboard.html` Live Terminal tab to list active PTY sessions with waiting-for-input amber pulse badge, resize sync, and `Pause / Clear / Copy / Kill` toolbar
-- [ ] `P2` `[1p]` Add empty state, toast confirmations, and keyboard shortcut (`Ctrl+Shift+K` kill active PTY) in Live Terminal tab
+- [x] `P1` `[1p]` Add Admin REST endpoints (`POST /api/pty/start`, `POST /api/pty/{id}/input`, `GET /api/pty/{id}/output`, `GET /api/pty/list`, `DELETE /api/pty/{id}`) and live WebSocket stream (`GET /api/pty/{id}/ws` with snapshot, output/status events, resize, `sigint`, Guarded Mode, and Panic Lock enforcement) `crates/wire-daemon/src/pty_manager.rs`, `crates/wire-daemon/src/admin.rs`
+- [x] `P1` `[2p]` Upgrade `dashboard.html` Live Terminal tab to list active PTY sessions with `+ New Session` launcher, waiting-for-input amber pulse badge, safe ANSI-to-HTML renderer, resize sync, stdin bar + quick chips, and `Pause / Clear / Copy / Ctrl+C / Kill` toolbar `crates/wire-daemon/assets/dashboard.html`
+- [x] `P2` `[1p]` Add empty state, toast confirmations, and keyboard shortcut (`Ctrl+Shift+K` kill active PTY) in Live Terminal tab `crates/wire-daemon/assets/dashboard.html`
 - [x] `P0` `[1p]` Write unit tests for ANSI stripping, spinner collapsing, duplicate deduplication, pagination offset/length bounds, prompt detector, blocklist, and Windows kill error code `0` helper `crates/wire-daemon/src/pty_manager.rs`
 - [ ] `P0` `[1p]` **CI Save Point (Week 1 — Linux + Windows Green)** — fix clippy/warnings, verify `pty_manager` builds and passes tests on `ubuntu-latest` & `windows-latest`
 

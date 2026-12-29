@@ -484,15 +484,65 @@ td.r { font-family: var(--mono); font-size: 12.5px; }
 .reveal { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 13px; border: 1px solid rgba(242, 181, 212, 0.35); background: linear-gradient(90deg, var(--mauve), transparent); }
 .reveal code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12.5px; }
 
-/* ── Terminal ─────────────────────────────────────────────────────────── */
-.term { padding: 0; display: flex; flex-direction: column; height: min(640px, calc(100dvh - 210px)); min-height: 340px; background: rgba(5, 5, 6, 0.86); transition: border-color 300ms, box-shadow 300ms; }
-.term.mine { border-color: rgba(242, 181, 212, 0.55); box-shadow: var(--catch), 0 0 50px -14px rgba(242, 181, 212, 0.4); }
-.term-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--ink-2); }
-.term-out { flex: 1; min-height: 0; padding: 14px 18px; font: 400 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.term-out .sys { color: var(--ink-2); } .term-out .cmd { color: var(--pearl); } .term-out .err { color: var(--coral); }
-.term-in { display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 18px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; }
+/* ── Terminal (Live PTY Console) ──────────────────────────────────────── */
+@keyframes ptyPulse { 0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 rgba(245, 208, 169, 0.55); } 50% { opacity: 0.72; transform: scale(0.92); box-shadow: 0 0 0 5px rgba(245, 208, 169, 0); } }
+.pty-pills { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 2px 0 8px; margin-bottom: 6px; scrollbar-width: thin; }
+.pty-pill {
+  display: inline-flex; align-items: center; gap: 8px; flex: none;
+  height: 34px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--raise); box-shadow: var(--catch);
+  font-size: 12px; color: var(--ink-2); white-space: nowrap;
+  transition: border-color 160ms, background-color 160ms, color 160ms;
+}
+.pty-pill:hover { border-color: var(--line-strong); color: var(--ink); }
+.pty-pill[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: rgba(242, 181, 212, 0.48);
+  background: linear-gradient(90deg, var(--mauve), rgba(255, 255, 255, 0.04));
+  box-shadow: var(--catch), 0 0 22px -12px rgba(242, 181, 212, 0.5);
+}
+.pty-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ink-3); }
+.pty-dot.run { background: var(--mint); box-shadow: 0 0 8px rgba(52, 211, 153, 0.5); }
+.pty-dot.wait { background: var(--amber); animation: ptyPulse 1.6s ease-in-out infinite; }
+.pty-dot.fail { background: var(--coral); }
+.pty-cmd { max-width: 170px; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); color: var(--ink); }
+.pty-meta { font: 450 11px var(--mono); color: var(--ink-2); }
+.pty-launch {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 12px; margin-bottom: 12px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: var(--catch);
+}
+.pty-launch select { width: 170px; height: 34px; }
+.pty-launch input { flex: 1; min-width: 180px; height: 34px; }
+.term { padding: 0; display: flex; flex-direction: column; height: min(620px, calc(100dvh - 265px)); min-height: 360px; background: rgba(5, 5, 6, 0.88); transition: border-color 300ms, box-shadow 300ms; }
+.term.waiting { border-color: rgba(245, 208, 169, 0.42); box-shadow: var(--catch), 0 0 42px -16px rgba(245, 208, 169, 0.35); }
+.term-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 9px 14px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+.term-head-l, .term-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
+.term-title { font-family: var(--mono); color: var(--ink); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill.wait-badge { color: var(--amber); background: var(--amber-wash); border-color: rgba(245, 208, 169, 0.34); }
+.pill.wait-badge .pty-dot { width: 6px; height: 6px; }
+.term-out { flex: 1; min-height: 0; padding: 14px 16px; font: 400 12.5px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: #E4E4EA; }
+.term-out .sys { color: #8E8E98; } .term-out .cmd { color: #F2B5D4; } .term-out .err { color: #FB7185; } .term-out .notice { color: #F5D0A9; }
+.term-out .empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.term-out .a-b { font-weight: 650; } .term-out .a-d { opacity: 0.62; } .term-out .a-i { font-style: italic; } .term-out .a-u { text-decoration: underline; }
+.term-out .af-30 { color: #52525B; } .term-out .af-31 { color: #FB7185; } .term-out .af-32 { color: #34D399; } .term-out .af-33 { color: #F5D0A9; }
+.term-out .af-34 { color: #7DD3FC; } .term-out .af-35 { color: #F2B5D4; } .term-out .af-36 { color: #67E8F9; } .term-out .af-37 { color: #E4E4EA; }
+.term-out .af-90 { color: #71717A; } .term-out .af-91 { color: #FDA4AF; } .term-out .af-92 { color: #6EE7B7; } .term-out .af-93 { color: #FDE68A; }
+.term-out .af-94 { color: #93C5FD; } .term-out .af-95 { color: #F9C6E0; } .term-out .af-96 { color: #A5F3FC; } .term-out .af-97 { color: #FFFFFF; }
+.term-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px 9px 16px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; }
 .term-in label { color: var(--pearl); white-space: nowrap; }
-.term-in input { flex: 1; min-width: 0; height: 32px; background: none; border: 0; outline: 0; font-size: 12.5px; }
+.term-in input { flex: 1; min-width: 160px; height: 32px; background: none; border: 0; outline: 0; font-size: 12.5px; color: #F5F5F7; }
+.term-in input:disabled { opacity: 0.45; cursor: not-allowed; }
+.pty-chips { display: inline-flex; align-items: center; gap: 4px; }
+.pty-chip {
+  height: 26px; padding: 0 8px; border-radius: 7px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04);
+  font: 500 11px var(--mono); color: #C6C6D0; white-space: nowrap;
+  transition: background-color 140ms, border-color 140ms, color 140ms;
+}
+.pty-chip:hover:not(:disabled) { background: rgba(255, 255, 255, 0.09); border-color: var(--line-strong); color: #FFFFFF; }
+.pty-chip.sig:hover:not(:disabled) { border-color: rgba(251, 113, 133, 0.45); color: #FB7185; }
+.pty-chip:disabled { opacity: 0.35; cursor: not-allowed; }
 
 /* ── Traces ───────────────────────────────────────────────────────────── */
 .traces { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: var(--gap); align-items: start; }
@@ -812,12 +862,43 @@ h1:focus { outline: none; }
 
       <!-- Terminal -->
       <section class="view" id="v-terminal">
-        <div class="page"><div><h1>Live Terminal</h1><p>Watch the shell your AI is using, or take it over and type yourself.</p></div>
-          <div class="row"><select class="input" id="termSlug" aria-label="Shell to watch" style="width:190px;height:34px"></select><button class="btn" data-act="term-clear">Clear</button><button class="btn" data-act="term-connect">Reconnect</button><button class="btn solid" data-act="takeover" id="takeBtn">Take over</button></div></div>
+        <div class="page"><div><h1>Live Terminal</h1><p>Watch and interact with persistent PTY sessions in real time.</p></div>
+          <div class="row"><button class="btn" data-act="pty-refresh">Refresh</button><button class="btn solid" data-act="pty-new-toggle" id="ptyNewBtn"><svg class="i"><use href="#i-plus"/></svg>New Session</button></div></div>
+        <form class="pty-launch" id="ptyLaunch" data-form-name="pty-start" hidden>
+          <select class="input" id="ptyRoute" name="route" aria-label="Repo Jail"></select>
+          <input class="input mono" id="ptyCmd" name="command" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Command (leave blank for OS shell, e.g. cargo test)">
+          <button class="btn solid sm" id="ptyStartBtn">Launch</button>
+          <button class="btn sm" type="button" data-act="pty-new-toggle">Cancel</button>
+        </form>
+        <div class="pty-pills" id="ptyPills" role="list" aria-label="PTY sessions"></div>
         <article class="card term" id="term" data-scope="dark">
-          <div class="term-bar"><span id="termOwner">AI has control</span><span class="pill" id="termPill">Not connected</span></div>
-          <div class="term-out scroll" id="termOut" tabindex="0" role="log" aria-label="Terminal output"></div>
-          <form class="term-in" data-form-name="term"><label for="termIn" id="termPrompt">global $</label><input id="termIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a command and press Enter"><button class="btn sm">Run</button></form>
+          <div class="term-bar">
+            <div class="term-head-l">
+              <span class="term-title" id="termMeta">No session selected</span>
+              <span class="pill wait-badge" id="termWait" hidden><i class="pty-dot wait"></i>Waiting for Input</span>
+              <span class="pill" id="termPill">Idle</span>
+            </div>
+            <div class="term-tools">
+              <button class="btn sm" type="button" data-act="pty-reconnect" id="termReconnectBtn" hidden>Reconnect</button>
+              <button class="btn sm" type="button" data-act="pty-pause" id="termPauseBtn">Pause Scroll</button>
+              <button class="btn sm" type="button" data-act="pty-clear">Clear</button>
+              <button class="btn sm" type="button" data-act="pty-copy" id="termCopyBtn">Copy</button>
+              <button class="btn sm" type="button" data-act="pty-sigint" id="termSigBtn">Ctrl+C</button>
+              <button class="btn sm danger" type="button" data-act="pty-kill" id="termKillBtn" data-arm="Kill?" title="Shortcut: Ctrl+Shift+K">Kill</button>
+            </div>
+          </div>
+          <div class="term-out scroll" id="termOut" tabindex="0" role="log" aria-label="Live PTY output"></div>
+          <form class="term-in" data-form-name="term" id="termForm">
+            <label for="termIn" id="termPrompt">pty $</label>
+            <input id="termIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Send input to process...">
+            <div class="pty-chips" role="group" aria-label="Quick stdin actions">
+              <button class="pty-chip" type="button" data-pty-key="y\n" title="Send y + Enter">y</button>
+              <button class="pty-chip" type="button" data-pty-key="n\n" title="Send n + Enter">n</button>
+              <button class="pty-chip" type="button" data-pty-key="\n" title="Send Enter">Enter</button>
+              <button class="pty-chip sig" type="button" data-pty-sig="sigint" title="Send Ctrl+C">Ctrl+C</button>
+            </div>
+            <button class="btn sm solid" id="termSendBtn">Send</button>
+          </form>
         </article>
       </section>
 
@@ -979,7 +1060,7 @@ const state = {
   tunnel: { mode: 'local', state: 'local' }, tunnelDraft: null, notify: {},
   loaded: new Set(),
   conn: { client: 'gemini', slug: null, key: '' },
-  term: { ws: null, slug: 'global', mine: false },
+  term: { ws: null, activeId: null, sessions: [], paused: false, retryTimer: null, retryMs: 1000, resizeTimer: null, lines: [], partial: '', sysNotes: [], raf: 0, running: false, waiting: false, exitCode: null },
 };
 
 async function api(url, { method = 'GET', body } = {}) {
@@ -1713,9 +1794,12 @@ function renderKeys() {
 function renderScopes() {
   const scopes = state.routes.map((r) => `<option value="d/${esc(r.slug)}">Only ${esc(r.slug)}</option>`).join('') + '<option value="*">Everything</option>';
   if ($('kScope').innerHTML !== scopes) { const keep = $('kScope').value; $('kScope').innerHTML = scopes; if (keep && keep !== '*') $('kScope').value = keep; if (!$('kScope').value) $('kScope').selectedIndex = 0; }
-  const cur = state.term.slug;
-  $('termSlug').innerHTML = '<option value="global">global</option>' + state.routes.map((r) => `<option value="${esc(r.slug)}">${esc(r.slug)}</option>`).join('');
-  $('termSlug').value = cur;
+  const ptySel = $('ptyRoute');
+  if (ptySel) {
+    const keep = ptySel.value;
+    ptySel.innerHTML = '<option value="">Global root</option>' + state.routes.map((r) => `<option value="${esc(r.slug)}">${esc(r.slug)}</option>`).join('');
+    if (keep && state.routes.some((r) => r.slug === keep)) ptySel.value = keep;
+  }
   if (state.conn.slug === null || (state.conn.slug && !state.routes.some((r) => r.slug === state.conn.slug))) state.conn.slug = state.routes[0]?.slug ?? null;
   $$('[data-connect]').forEach(renderConnect);
 }
@@ -1818,38 +1902,318 @@ $('flame').addEventListener('pointerleave', () => flameTip(null));
 $('flame').addEventListener('focusin', (e) => { const g = e.target.closest('g[data-i]'); if (g?.matches(':focus-visible')) { const r = g.getBoundingClientRect(); flameTip(g, r.left + 150, r.top + 12); } });
 $('flame').addEventListener('focusout', () => flameTip(null));
 
-/* ── Terminal ─────────────────────────────────────────────────────────── */
-function termLine(line, cls = '') {
-  const out = $('termOut'), stick = out.scrollHeight - out.scrollTop - out.clientHeight < 40, el = document.createElement('div');
-  el.className = cls; el.textContent = line;
-  out.append(el);
-  while (out.children.length > 600) out.firstChild.remove();
-  if (stick) out.scrollTop = out.scrollHeight;
+/* ── Terminal (Live PTY Console) ──────────────────────────────────────── */
+const MAX_PTY_VIEW_LINES = 2000;
+function stripAnsiJs(raw) {
+  return String(raw || '')
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b[PX^_][\s\S]*?(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b[()*+]./g, '')
+    .replace(/\x1b./g, '');
 }
-function termMine(on) {
-  state.term.mine = on;
-  $('term').classList.toggle('mine', on);
-  text('termOwner', on ? 'You have control. The AI waits until you hand it back.' : 'AI has control');
-  text('takeBtn', on ? 'Hand back to AI' : 'Take over');
-  navCount('terminal', on ? 'yours' : '', 'live');
+// Safe pure-JS ANSI-to-HTML renderer: escapes ALL text before inserting allowlisted style spans.
+function ansiToHtml(raw) {
+  const s = String(raw || '')
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b[PX^_][\s\S]*?(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b[()*+]./g, '');
+  let out = '', at = 0, fg = '', bold = false, dim = false, italic = false, under = false, open = false;
+  const close = () => { if (open) { out += '</span>'; open = false; } };
+  const apply = () => {
+    close();
+    const cls = [];
+    if (bold) cls.push('a-b');
+    if (dim) cls.push('a-d');
+    if (italic) cls.push('a-i');
+    if (under) cls.push('a-u');
+    if (fg) cls.push(`af-${fg}`);
+    if (cls.length) { out += `<span class="${cls.join(' ')}">`; open = true; }
+  };
+  const re = /\x1b\[([0-?]*[ -/]*[@-~])|\x1b./g;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (m.index > at) out += esc(s.slice(at, m.index));
+    at = re.lastIndex;
+    const csi = m[1];
+    if (csi && csi.endsWith('m')) {
+      const params = csi.slice(0, -1).split(';').map((p) => (p === '' ? 0 : parseInt(p, 10)));
+      for (let i = 0; i < params.length; i++) {
+        const code = params[i];
+        if (code === 38 || code === 48) {
+          if (params[i + 1] === 5) i += 2;
+          else if (params[i + 1] === 2) i += 4;
+          continue;
+        }
+        if (code === 0) { fg = ''; bold = dim = italic = under = false; }
+        else if (code === 1) bold = true;
+        else if (code === 2) dim = true;
+        else if (code === 3) italic = true;
+        else if (code === 4) under = true;
+        else if (code === 22) { bold = false; dim = false; }
+        else if (code === 23) italic = false;
+        else if (code === 24) under = false;
+        else if (code === 39) fg = '';
+        else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97)) fg = String(code);
+      }
+      apply();
+    }
+  }
+  if (at < s.length) out += esc(s.slice(at));
+  close();
+  return out;
 }
-const termState = (word, tone) => { text('termPill', word); $('termPill').className = `pill ${tone}`; };
-function termConnect(slug = state.term.slug) {
+const fmtUptime = (secs) => {
+  const s = Math.max(0, num(secs));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m${s % 60 ? `${s % 60}s` : ''}`;
+  const h = Math.floor(m / 60);
+  return `${h}h${m % 60}m`;
+};
+const shortCmd = (cmd) => {
+  const c = String(cmd || 'shell').trim();
+  return c.length > 26 ? `${c.slice(0, 25)}…` : c;
+};
+const ptyConnState = (word, tone = '') => { text('termPill', word); $('termPill').className = `pill ${tone}`.trim(); };
+function ptyNote(msg, cls = 'sys') {
+  state.term.sysNotes.push({ msg, cls });
+  if (state.term.sysNotes.length > 16) state.term.sysNotes.shift();
+  schedulePtyRender();
+}
+function ptyPushChunk(chunk) {
   const t = state.term;
-  if (t.ws) { t.ws.onclose = null; t.ws.close(); }
-  t.slug = slug;
-  text('termPrompt', `${slug} $`);
-  $('termSlug').value = slug;
-  termState('Connecting', 'amber');
-  const ws = (t.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws/shell/${encodeURIComponent(slug)}`));
-  ws.onopen = () => { termState('Connected', 'mint'); termLine(`Connected to the ${slug} shell`, 'sys'); };
-  ws.onclose = () => { termState('Disconnected', 'coral'); termMine(false); };
+  const text = String(chunk || '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\n') {
+      t.lines.push(t.partial);
+      t.partial = '';
+      if (t.lines.length > MAX_PTY_VIEW_LINES) t.lines.splice(0, t.lines.length - MAX_PTY_VIEW_LINES);
+    } else if (ch === '\r') {
+      if (text[i + 1] !== '\n') t.partial = '';
+    } else {
+      t.partial += ch;
+    }
+  }
+}
+function ptyVisiblePlain() {
+  const t = state.term;
+  const all = t.partial ? [...t.lines, t.partial] : t.lines;
+  return all.map(stripAnsiJs).join('\n');
+}
+function schedulePtyRender() {
+  const t = state.term;
+  if (t.raf) return;
+  t.raf = requestAnimationFrame(() => {
+    t.raf = 0;
+    renderPtyOutput();
+  });
+}
+function renderPtyOutput() {
+  const t = state.term, out = $('termOut');
+  if (!out) return;
+  if (!t.activeId) {
+    out.innerHTML = emptyState(
+      'No PTY sessions yet',
+      'Launch a persistent shell, REPL, dev server, or build process to stream it live here.',
+      '<button class="btn solid sm" type="button" data-act="pty-new-toggle">New Session</button>',
+    );
+    return;
+  }
+  const nearBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 48;
+  const html = [];
+  for (const line of t.lines) html.push(ansiToHtml(line));
+  if (t.partial) html.push(ansiToHtml(t.partial));
+  const body = html.join('\n');
+  const notes = t.sysNotes.map((n) => `<div class="${esc(n.cls)}">${esc(n.msg)}</div>`).join('');
+  out.innerHTML = `${body}${notes ? `\n${notes}` : ''}`;
+  if (!t.paused && nearBottom) out.scrollTop = out.scrollHeight;
+}
+function syncPtyControls() {
+  const t = state.term;
+  const panic = !!state.stats.panic;
+  const has = !!t.activeId;
+  const canSend = has && t.running && !panic;
+  $('term').classList.toggle('waiting', has && t.running && t.waiting);
+  $('termWait').hidden = !(has && t.running && t.waiting);
+  text('termPauseBtn', t.paused ? 'Resume Scroll' : 'Pause Scroll');
+  $('termIn').disabled = !canSend;
+  $('termSendBtn').disabled = !canSend;
+  $('termSigBtn').disabled = !canSend;
+  $('termKillBtn').disabled = !has || !t.running;
+  $('termCopyBtn').disabled = !has;
+  $('termReconnectBtn').hidden = !(has && t.running && (!t.ws || t.ws.readyState > 1));
+  $$('[data-pty-key], [data-pty-sig]').forEach((b) => { b.disabled = !canSend; });
+  $('termIn').placeholder = !has
+    ? 'Select or launch a session first...'
+    : panic
+      ? 'Disabled while Panic Lock is active'
+      : !t.running
+        ? 'Session has exited'
+        : 'Send input to process...';
+  const cur = t.sessions.find((s) => s.session_id === t.activeId);
+  text('termPrompt', cur?.pid ? `#${cur.pid} $` : 'pty $');
+  text('termMeta', cur ? `${shortCmd(cur.command)}${cur.pid ? ` · PID ${cur.pid}` : ''}` : 'No session selected');
+  const runCount = t.sessions.filter((s) => s.is_running).length;
+  const waitCount = t.sessions.filter((s) => s.is_running && s.waiting_for_input).length;
+  navCount('terminal', waitCount ? `${waitCount} wait` : runCount ? `${runCount} live` : '', waitCount ? 'hot' : runCount ? 'live' : '');
+}
+function renderPtyPills() {
+  const t = state.term, host = $('ptyPills');
+  if (!host) return;
+  if (!t.sessions.length) {
+    host.innerHTML = '<span class="muted" style="font-size:12px">No active or recent PTY sessions</span>';
+    if (t.activeId) { ptyDetach(false); t.activeId = null; t.lines = []; t.partial = ''; t.sysNotes = []; t.running = false; t.waiting = false; renderPtyOutput(); }
+    syncPtyControls();
+    return;
+  }
+  host.innerHTML = t.sessions.map((s) => {
+    const dotCls = s.is_running ? (s.waiting_for_input ? 'wait' : 'run') : (s.exit_code === 0 ? '' : 'fail');
+    const selected = s.session_id === t.activeId;
+    const meta = [s.pid ? `PID ${s.pid}` : '', fmtUptime(s.uptime_secs)].filter(Boolean).join(' · ');
+    return `<button type="button" class="pty-pill" role="listitem" aria-pressed="${selected}" data-act="pty-select" data-id="${esc(s.session_id)}" title="${esc(s.command)} (${esc(s.cwd)})"><i class="pty-dot ${dotCls}"></i><span class="pty-cmd">${esc(shortCmd(s.command))}</span><span class="pty-meta">${esc(meta)}</span></button>`;
+  }).join('');
+  if (t.activeId && !t.sessions.some((s) => s.session_id === t.activeId)) {
+    t.activeId = null;
+  }
+  const active = t.sessions.find((s) => s.session_id === t.activeId);
+  if (active) {
+    t.running = !!active.is_running;
+    t.waiting = !!active.waiting_for_input;
+    t.exitCode = active.exit_code ?? null;
+  } else if (state.view === 'terminal' && t.sessions[0]) {
+    ptyAttach(t.sessions[0].session_id);
+  }
+  syncPtyControls();
+}
+function ptyDetach(clearTimer = true) {
+  const t = state.term;
+  if (clearTimer && t.retryTimer) { clearTimeout(t.retryTimer); t.retryTimer = null; }
+  if (t.ws) { t.ws.onclose = null; t.ws.onerror = null; t.ws.close(); t.ws = null; }
+}
+function ptyCalcDims() {
+  const out = $('termOut');
+  const w = out?.clientWidth || 900;
+  const h = out?.clientHeight || 420;
+  const cols = clamp(Math.floor((w - 32) / 7.6), 40, 240);
+  const rows = clamp(Math.floor((h - 28) / 19.5), 10, 120);
+  return { cols, rows };
+}
+function ptySendResize() {
+  const t = state.term;
+  if (!t.ws || t.ws.readyState !== 1 || !t.running) return;
+  t.ws.send(JSON.stringify({ type: 'resize', ...ptyCalcDims() }));
+}
+function ptyAttach(id, isRetry = false) {
+  const t = state.term;
+  ptyDetach(true);
+  t.activeId = id;
+  if (!isRetry) {
+    t.lines = []; t.partial = ''; t.sysNotes = []; t.paused = false; t.retryMs = 1000;
+    renderPtyOutput();
+  }
+  const sess = t.sessions.find((s) => s.session_id === id);
+  t.running = sess ? !!sess.is_running : true;
+  t.waiting = sess ? !!sess.waiting_for_input : false;
+  ptyConnState('Connecting', 'amber');
+  renderPtyPills();
+  const ws = (t.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/pty/${encodeURIComponent(id)}/ws`));
+  ws.onopen = () => {
+    if (t.ws !== ws) return;
+    t.retryMs = 1000;
+    ptyConnState(t.running ? 'Live' : 'Exited', t.running ? 'mint' : '');
+    ptySendResize();
+    syncPtyControls();
+  };
   ws.onmessage = ({ data }) => {
-    let msg; try { msg = JSON.parse(data); } catch { msg = { type: 'output', line: data }; }
-    if (msg.type === 'state') termMine(!!msg.takeover); else if (msg.type === 'output') termLine(String(msg.line ?? ''));
+    if (t.ws !== ws) return;
+    let msg; try { msg = JSON.parse(data); } catch { return; }
+    if (msg.type === 'snapshot') {
+      t.lines = Array.isArray(msg.lines) ? msg.lines.slice(-MAX_PTY_VIEW_LINES) : [];
+      t.partial = '';
+      t.running = !!msg.is_running;
+      t.waiting = !!msg.waiting_for_input;
+      t.exitCode = msg.exit_code ?? null;
+      ptyConnState(t.running ? 'Live' : `Exited (${msg.exit_code ?? 0})`, t.running ? 'mint' : (msg.exit_code === 0 ? '' : 'coral'));
+      renderPtyOutput();
+      if (!t.paused) $('termOut').scrollTop = $('termOut').scrollHeight;
+      syncPtyControls();
+    } else if (msg.type === 'output') {
+      ptyPushChunk(msg.data);
+      schedulePtyRender();
+    } else if (msg.type === 'status') {
+      t.running = !!msg.is_running;
+      t.waiting = !!msg.waiting_for_input;
+      t.exitCode = msg.exit_code ?? null;
+      const cur = t.sessions.find((s) => s.session_id === id);
+      if (cur) { cur.is_running = t.running; cur.waiting_for_input = t.waiting; cur.exit_code = t.exitCode; }
+      ptyConnState(t.running ? 'Live' : `Exited (${t.exitCode ?? 0})`, t.running ? 'mint' : (t.exitCode === 0 ? '' : 'coral'));
+      renderPtyPills();
+      syncPtyControls();
+    } else if (msg.type === 'error') {
+      ptyNote(msg.message || 'PTY error', 'err');
+      toast(msg.message || 'PTY error', 'err');
+    } else if (msg.type === 'notice') {
+      ptyNote(msg.message || 'Notice', 'notice');
+    }
+  };
+  ws.onclose = () => {
+    if (t.ws !== ws) return;
+    t.ws = null;
+    if (t.running && t.activeId === id) {
+      ptyConnState('Reconnecting', 'amber');
+      syncPtyControls();
+      const delay = t.retryMs;
+      t.retryMs = Math.min(8000, t.retryMs * 2);
+      t.retryTimer = setTimeout(() => { if (t.activeId === id) ptyAttach(id, true); }, delay);
+    } else {
+      ptyConnState(t.running ? 'Disconnected' : `Exited (${t.exitCode ?? 0})`, t.running ? 'coral' : (t.exitCode === 0 ? '' : 'coral'));
+      syncPtyControls();
+    }
   };
 }
-const termSend = (msg) => { const { ws } = state.term; if (ws?.readyState !== 1) { termLine('Not connected. Press Reconnect.', 'err'); return false; } ws.send(JSON.stringify(msg)); return true; };
+async function ptySendInput(data) {
+  const t = state.term;
+  if (!t.activeId || !t.running || state.stats.panic) return false;
+  if (t.ws?.readyState === 1) {
+    t.ws.send(JSON.stringify({ type: 'input', data }));
+    return true;
+  }
+  await attempt(() => api(`/api/pty/${encodeURIComponent(t.activeId)}/input`, { method: 'POST', body: { input: data, wait_ms: 150, compress: false } }));
+  return true;
+}
+async function ptySendSigint() {
+  const t = state.term;
+  if (!t.activeId || !t.running || state.stats.panic) return;
+  if (t.ws?.readyState === 1) {
+    t.ws.send(JSON.stringify({ type: 'signal', signal: 'sigint' }));
+    toast('Sent Ctrl+C');
+  } else {
+    await attempt(() => api(`/api/pty/${encodeURIComponent(t.activeId)}/input`, { method: 'POST', body: { input: '\x03', wait_ms: 150, compress: false } }), 'Sent Ctrl+C');
+  }
+}
+async function killActivePty() {
+  const id = state.term.activeId;
+  if (!id) return;
+  await attempt(async () => {
+    await api(`/api/pty/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await quietly('pty');
+  }, 'Session terminated');
+}
+$('termOut').addEventListener('scroll', () => {
+  const out = $('termOut'), t = state.term;
+  if (!t.activeId) return;
+  const atBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 48;
+  if (!atBottom && !t.paused) { t.paused = true; syncPtyControls(); }
+  else if (atBottom && t.paused) { t.paused = false; syncPtyControls(); }
+}, { passive: true });
+new ResizeObserver(() => {
+  const t = state.term;
+  if (!t.ws || t.ws.readyState !== 1) return;
+  clearTimeout(t.resizeTimer);
+  t.resizeTimer = setTimeout(ptySendResize, 180);
+}).observe($('termOut'));
 
 /* ── Setup guide: one node that moves between the dialog and its page ─── */
 const guide = (() => {
@@ -1928,6 +2292,7 @@ const load = {
     renderTraces();
     if (state.view === 'traces' && !state.trace && state.traces[0]) await openTrace(state.traces[0].session_id); else renderFlame();
   },
+  async pty() { state.term.sessions = (await api('/api/pty/list')).processes || []; renderPtyPills(); },
 };
 const quietly = (...names) => Promise.allSettled(names.map((n) => load[n]()));
 async function openTrace(id) {
@@ -1936,7 +2301,7 @@ async function openTrace(id) {
   $('replayOut').innerHTML = '';
   renderTraces(); renderFlame();
 }
-const reloadAll = () => quietly('stats', 'history', 'system', 'routes', 'keys', 'tasks', 'undo', 'approvals', 'events', 'tunnel', 'notify', 'fleet', 'plugins', 'traces');
+const reloadAll = () => quietly('stats', 'history', 'system', 'routes', 'keys', 'tasks', 'undo', 'approvals', 'events', 'tunnel', 'notify', 'fleet', 'plugins', 'traces', 'pty');
 /** The status dots and the logo's pearl beat when something really arrives, at most every 1.2 s. */
 let lastBeat = 0;
 function heartbeat() {
@@ -1945,7 +2310,7 @@ function heartbeat() {
   root.classList.add('beat');
   setTimeout(() => root.classList.remove('beat'), 1120);
 }
-const poll = () => { if (!document.hidden) Promise.allSettled([load.stats(), load.history(3), load.system()]); };
+const poll = () => { if (!document.hidden) { const jobs = [load.stats(), load.history(3), load.system()]; if (state.view === 'terminal') jobs.push(load.pty()); Promise.allSettled(jobs); } };
 setInterval(poll, 5000);
 document.addEventListener('visibilitychange', poll);
 
@@ -1964,7 +2329,7 @@ const live = {
   pending_approval(a) { state.approvals = [...state.approvals.filter((x) => x.id !== a.id), a]; renderApprovals(); },
   approval_resolved({ id }) { state.approvals = state.approvals.filter((x) => x.id !== id); renderApprovals(); },
   mode_changed({ guard_mode }) { state.stats.guard_mode = guard_mode; renderStats(); },
-  panic_changed({ panic }) { state.stats.panic = panic; if (panic) state.approvals = []; renderApprovals(); renderStats(); renderNotices(); later('tasks'); },
+  panic_changed({ panic }) { state.stats.panic = panic; if (panic) state.approvals = []; renderApprovals(); renderStats(); renderNotices(); syncPtyControls(); later('tasks'); if (panic) later('pty'); },
   tunnel_status(t) { state.tunnel = { ...state.tunnel, public_url: null, error: null, ...t }; renderTunnel(); },
   task_started() { later('tasks'); },
   task_finished() { later('tasks'); },
@@ -1977,7 +2342,7 @@ const live = {
   },
   undo_restored() { later('undo'); },
   fleet_updated() { later('fleet'); },
-  shell_takeover({ slug, active }) { if (slug === state.term.slug) termMine(!!active); },
+  shell_takeover() {},
 };
 {
   const es = new EventSource('/api/events');
@@ -2025,7 +2390,7 @@ function go() {
   text('crumb', id === 'mission' ? 'Mission Control' : GROUP_OF[id]);
   $('port').scrollTop = 0;
   if (id === 'guide' && !$('guideDlg').open) guide.home();
-  if (id === 'terminal' && !state.term.ws) termConnect();
+  if (id === 'terminal') { quietly('pty'); renderPtyOutput(); syncPtyControls(); }
   if (!first && load[id] && id !== 'guide') quietly(id);
   if (id === 'tunnels') quietly('tunnel');
   slideAll(); refreshSpots();
@@ -2113,9 +2478,15 @@ const acts = {
   'route-del': (b) => del(`/api/routes/${encodeURIComponent(b.dataset.id)}`, ['routes', 'stats'], 'Folder removed. Your files are untouched.'),
   'task-stop': (b) => attempt(async () => { await api(`/api/tasks/${encodeURIComponent(b.dataset.id)}/cancel`, { method: 'POST' }); await quietly('tasks'); }, 'Task stopped'),
   'task-log'(b) { const id = b.closest('.ev').dataset.task; if (!openLogs.delete(id)) openLogs.add(id); renderTasks(); document.querySelector(`[data-task="${CSS.escape(id)}"] [data-act="task-log"]`)?.focus({ preventScroll: true }); },
-  'term-clear': () => $('termOut').replaceChildren(),
-  'term-connect': () => termConnect(),
-  takeover() { const next = !state.term.mine; if (termSend({ type: 'takeover', active: next })) { termMine(next); if (next) $('termIn').focus(); } },
+  'pty-new-toggle'() { const f = $('ptyLaunch'); f.hidden = !f.hidden; if (!f.hidden) $('ptyCmd').focus(); },
+  'pty-refresh': () => attempt(() => load.pty(), 'Sessions updated'),
+  'pty-select': (b) => { if (b.dataset.id && b.dataset.id !== state.term.activeId) ptyAttach(b.dataset.id); },
+  'pty-reconnect': () => { if (state.term.activeId) ptyAttach(state.term.activeId, true); },
+  'pty-pause'() { const t = state.term; t.paused = !t.paused; if (!t.paused) $('termOut').scrollTop = $('termOut').scrollHeight; syncPtyControls(); },
+  'pty-clear'() { state.term.lines = []; state.term.partial = ''; state.term.sysNotes = []; renderPtyOutput(); },
+  'pty-copy': () => copy(ptyVisiblePlain(), 'Console output copied'),
+  'pty-sigint': () => ptySendSigint(),
+  'pty-kill': () => killActivePty(),
   'join-token': () => attempt(async () => { $('joinCmd').textContent = (await api('/api/fleet/token', { method: 'POST' })).join_command; $('joinBox').hidden = false; }),
   'node-del': (b) => del(`/api/fleet/${encodeURIComponent(b.dataset.id)}`, ['fleet'], 'Computer unpaired'),
   'plugins-reload': () => attempt(async () => { const r = await api('/api/plugins/reload', { method: 'POST' }); state.plugins = r.plugins || []; renderPlugins(); toast(`Loaded ${plural(num(r.reloaded), 'plugin')}`); }),
@@ -2164,10 +2535,19 @@ document.addEventListener('click', (e) => {
   if (tun) { state.tunnelDraft = tun.dataset.tun; renderTunnel(); return; }
   const row = e.target.closest('.ev-row.can');
   if (row && !getSelection().toString()) { const task = row.querySelector('[data-act="task-log"]'); if (task) acts['task-log'](task); else toggleRow(row.closest('.ev')); return; }
+  const ptyKey = e.target.closest('[data-pty-key]');
+  if (ptyKey) { ptySendInput(ptyKey.dataset.ptyKey.replace(/\\n/g, '\n')); $('termIn').focus(); return; }
+  const ptySig = e.target.closest('[data-pty-sig]');
+  if (ptySig) { ptySendSigint(); $('termIn').focus(); return; }
   if (e.target.matches('dialog')) e.target.close();
 });
 // Arrow keys move between tabs and other single-choice groups.
 document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'k' && state.view === 'terminal' && state.term.activeId) {
+    e.preventDefault();
+    killActivePty();
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('cmdk').open) $('cmdk').close(); else palette.open(); return; }
   if (e.key === 'Escape') $('app').classList.remove('drawer');
   const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key], here = step && e.target.closest('[role="tab"], [role="radio"]');
@@ -2204,9 +2584,19 @@ const forms = {
     state.notify = await api('/api/notify', { method: 'POST', body: { webhook_url: f.elements.url.value.trim() || null, notify_on_approval: on('nApr'), notify_on_panic: on('nPan') } });
     f.reset(); renderNotify(); toast('Alert settings saved');
   },
+  async 'pty-start'(f) {
+    const command = $('ptyCmd').value;
+    const route = $('ptyRoute').value || null;
+    const dims = ptyCalcDims();
+    const res = await api('/api/pty/start', { method: 'POST', body: { command, route, cols: dims.cols, rows: dims.rows } });
+    f.reset(); f.hidden = true;
+    await quietly('pty');
+    if (res.session_id && state.term.activeId !== res.session_id) ptyAttach(res.session_id);
+    toast(command.trim() ? 'PTY session started' : 'Shell session started');
+  },
   async term() {
-    const line = $('termIn').value;
-    if (line.trim() && termSend({ type: 'stdin', line })) { termLine(`$ ${line}`, 'cmd'); $('termIn').value = ''; $('termOut').scrollTop = 1e9; }
+    const input = $('termIn').value;
+    if (await ptySendInput(`${input}\n`)) { $('termIn').value = ''; state.term.paused = false; syncPtyControls(); }
   },
 };
 document.addEventListener('submit', async (e) => {
@@ -2217,6 +2607,7 @@ document.addEventListener('submit', async (e) => {
   if (btn) btn.disabled = true;
   await attempt(() => run(e.target));
   if (btn) btn.disabled = false;
+  if (e.target.dataset.formName === 'term') syncPtyControls();
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
@@ -2229,7 +2620,6 @@ document.addEventListener('input', (e) => {
   } else if (t.name === 'slug') t.dataset.own = t.value ? '1' : '';
 });
 document.addEventListener('reset', (e) => { const s = e.target.elements?.slug; if (s) s.dataset.own = ''; });
-$('termSlug').addEventListener('change', (e) => { $('termOut').replaceChildren(); termConnect(e.target.value); });
 
 /* ── Command palette ──────────────────────────────────────────────────── */
 const palette = {

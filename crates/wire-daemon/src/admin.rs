@@ -1,5 +1,5 @@
 use crate::metrics::{MAX_METRICS_BUCKETS, METRICS_SAMPLE_INTERVAL_SECS};
-use crate::pty_manager::{check_blocked_command, DEFAULT_OUTPUT_LINES};
+use crate::pty_manager::{check_blocked_command, DEFAULT_OUTPUT_LINES, WS_SNAPSHOT_LINES};
 use crate::state::AppState;
 use axum::{
     extract::{
@@ -106,6 +106,7 @@ pub fn build_admin_router(state: Arc<AppState>) -> Router {
         .route("/api/pty/list", get(pty_list_handler))
         .route("/api/pty/{id}/input", post(pty_input_handler))
         .route("/api/pty/{id}/output", get(pty_output_handler))
+        .route("/api/pty/{id}/ws", get(pty_ws_handler))
         .route("/api/pty/{id}", delete(pty_kill_handler))
         .route("/api/fleet", get(fleet_list_handler))
         .route("/api/fleet/token", post(fleet_token_handler))
@@ -1639,6 +1640,253 @@ async fn pty_kill_handler(
             Json(json!({ "error": format!("kill task failed: {err}") })),
         )
             .into_response(),
+    }
+}
+
+fn needs_guarded_approval(data: &str) -> bool {
+    if data == "\x03" || data == "\x04" || data == "\r" || data == "\n" || data == "\r\n" {
+        return false;
+    }
+    let trimmed = data.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    !matches!(
+        trimmed.to_ascii_lowercase().as_str(),
+        "y" | "n" | "yes" | "no"
+    )
+}
+
+async fn pty_ws_handler(
+    ws: WebSocketUpgrade,
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let admin_port = state.config.read().await.admin_port;
+    if let Some(resp) = check_same_origin(&headers, admin_port) {
+        return resp;
+    }
+    let rx = match state.pty.subscribe(&id) {
+        Ok(rx) => rx,
+        Err(err) => {
+            return (StatusCode::NOT_FOUND, Json(json!({ "error": err }))).into_response();
+        }
+    };
+    let Ok(snapshot) = state.pty.ws_snapshot(&id, WS_SNAPSHOT_LINES) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("process session '{id}' not found") })),
+        )
+            .into_response();
+    };
+    ws.on_upgrade(move |socket| handle_pty_ws(socket, state, id, rx, snapshot))
+}
+
+async fn handle_pty_ws(
+    mut socket: WebSocket,
+    state: Arc<AppState>,
+    id: String,
+    mut rx: tokio::sync::broadcast::Receiver<crate::pty_manager::PtyEvent>,
+    snapshot: crate::pty_manager::PtySnapshotResponse,
+) {
+    let mut last_status = (
+        snapshot.is_running,
+        snapshot.waiting_for_input,
+        snapshot.exit_code,
+    );
+    let snap_frame = json!({
+        "type": "snapshot",
+        "session_id": snapshot.session_id,
+        "pid": snapshot.pid,
+        "command": snapshot.command,
+        "cwd": snapshot.cwd,
+        "lines": snapshot.lines,
+        "total_lines": snapshot.total_lines,
+        "is_running": snapshot.is_running,
+        "waiting_for_input": snapshot.waiting_for_input,
+        "exit_code": snapshot.exit_code,
+    });
+    if socket
+        .send(Message::Text(snap_frame.to_string().into()))
+        .await
+        .is_err()
+    {
+        return;
+    }
+
+    let (feedback_tx, mut feedback_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let mut status_tick = tokio::time::interval(Duration::from_millis(250));
+    status_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            ev = rx.recv() => {
+                match ev {
+                    Ok(event) => {
+                        if let crate::pty_manager::PtyEvent::Status {
+                            is_running,
+                            waiting_for_input,
+                            exit_code,
+                        } = &event
+                        {
+                            last_status = (*is_running, *waiting_for_input, *exit_code);
+                        }
+                        if let Ok(frame) = serde_json::to_string(&event) {
+                            if socket.send(Message::Text(frame.into())).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => break,
+                }
+            }
+            Some(msg) = feedback_rx.recv() => {
+                if socket.send(Message::Text(msg.into())).await.is_err() {
+                    break;
+                }
+            }
+            _ = status_tick.tick() => {
+                match state.pty.status_tuple(&id) {
+                    Some(cur) if cur != last_status => {
+                        last_status = cur;
+                        let frame = json!({
+                            "type": "status",
+                            "is_running": cur.0,
+                            "waiting_for_input": cur.1,
+                            "exit_code": cur.2,
+                        });
+                        if socket.send(Message::Text(frame.to_string().into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Some(_) => {}
+                    None => {
+                        let frame = json!({
+                            "type": "status",
+                            "is_running": false,
+                            "waiting_for_input": false,
+                            "exit_code": last_status.2,
+                        });
+                        let _ = socket.send(Message::Text(frame.to_string().into())).await;
+                        break;
+                    }
+                }
+            }
+            incoming = FuturesStreamExt::next(&mut socket) => {
+                let Some(Ok(msg)) = incoming else { break };
+                let text = match msg {
+                    Message::Text(t) => t.to_string(),
+                    Message::Close(_) => break,
+                    _ => continue,
+                };
+                let Ok(val) = serde_json::from_str::<Value>(&text) else {
+                    continue;
+                };
+                match val.get("type").and_then(Value::as_str) {
+                    Some("input") => {
+                        let Some(data) = val.get("data").and_then(Value::as_str) else {
+                            continue;
+                        };
+                        if state.auth.is_panic() {
+                            let err = json!({ "type": "error", "message": "Panic Lock is active" });
+                            if socket.send(Message::Text(err.to_string().into())).await.is_err() {
+                                break;
+                            }
+                            continue;
+                        }
+                        if let Err(reason) = check_blocked_command(data) {
+                            let err = json!({ "type": "error", "message": reason });
+                            if socket.send(Message::Text(err.to_string().into())).await.is_err() {
+                                break;
+                            }
+                            continue;
+                        }
+                        if state.guard.mode().await == GuardMode::Guarded && needs_guarded_approval(data) {
+                            let notice = json!({
+                                "type": "notice",
+                                "message": "Waiting for Guarded Mode approval..."
+                            });
+                            if socket.send(Message::Text(notice.to_string().into())).await.is_err() {
+                                break;
+                            }
+                            let st = Arc::clone(&state);
+                            let pty_id = id.clone();
+                            let payload = data.to_string();
+                            let fb = feedback_tx.clone();
+                            tokio::spawn(async move {
+                                let summary = format!("Send stdin to PTY {pty_id}: {}", payload.trim_end());
+                                match st
+                                    .guard
+                                    .request_approval("interact_process", "dashboard", &pty_id, "", &summary)
+                                    .await
+                                {
+                                    Ok(()) => {
+                                        if st.auth.is_panic() {
+                                            let _ = fb.send(
+                                                json!({ "type": "error", "message": "Panic Lock is active" }).to_string(),
+                                            );
+                                            return;
+                                        }
+                                        if let Err(err) = st.pty.write_input(&pty_id, &payload) {
+                                            let _ = fb.send(
+                                                json!({ "type": "error", "message": err }).to_string(),
+                                            );
+                                        }
+                                    }
+                                    Err(err) => {
+                                        let _ = fb.send(
+                                            json!({ "type": "error", "message": err }).to_string(),
+                                        );
+                                    }
+                                }
+                            });
+                        } else if let Err(err) = state.pty.write_input(&id, data) {
+                            let frame = json!({ "type": "error", "message": err });
+                            if socket.send(Message::Text(frame.to_string().into())).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    Some("signal") => {
+                        if state.auth.is_panic() {
+                            let err = json!({ "type": "error", "message": "Panic Lock is active" });
+                            if socket.send(Message::Text(err.to_string().into())).await.is_err() {
+                                break;
+                            }
+                            continue;
+                        }
+                        if val
+                            .get("signal")
+                            .and_then(Value::as_str)
+                            .is_some_and(|s| s.eq_ignore_ascii_case("sigint"))
+                        {
+                            if let Err(err) = state.pty.write_input(&id, "\x03") {
+                                let frame = json!({ "type": "error", "message": err });
+                                if socket.send(Message::Text(frame.to_string().into())).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    Some("resize") => {
+                        let cols = val
+                            .get("cols")
+                            .and_then(Value::as_u64)
+                            .map(|v| v.clamp(20, 400) as u16)
+                            .unwrap_or(120);
+                        let rows = val
+                            .get("rows")
+                            .and_then(Value::as_u64)
+                            .map(|v| v.clamp(5, 200) as u16)
+                            .unwrap_or(32);
+                        let _ = state.pty.resize(&id, cols, rows);
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
 }
 
