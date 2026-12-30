@@ -205,9 +205,22 @@ button {
 .nav-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   margin-left: auto;
   flex-shrink: 0;
+}
+
+.nav-link-cta {
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: color 0.18s ease;
+}
+
+.nav-link-cta:hover {
+  color: var(--text);
 }
 
 .icon-btn {
@@ -403,11 +416,10 @@ button {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 112px 0 64px;
+  padding: 156px 0 116px;
   overflow: hidden;
   background:
-    radial-gradient(62% 52% at 68% 42%, var(--pearl-soft), transparent 68%),
-    radial-gradient(48% 44% at 22% 76%, rgba(255, 255, 255, 0.04), transparent 70%),
+    radial-gradient(56% 48% at 72% 46%, rgba(242, 181, 212, 0.1), transparent 68%),
     var(--bg-void);
 }
 
@@ -416,6 +428,7 @@ button {
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  opacity: 0.72;
 }
 
 #heroCanvas {
@@ -429,10 +442,9 @@ button {
   inset: 0;
   display: none;
   background:
-    radial-gradient(circle at 68% 44%, rgba(242, 181, 212, 0.24), transparent 34%),
-    radial-gradient(circle at 68% 44%, rgba(255, 255, 255, 0.14), transparent 18%),
-    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-  background-size: auto, auto, 24px 24px;
+    radial-gradient(circle at 72% 46%, rgba(242, 181, 212, 0.16), transparent 34%),
+    radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: auto, 24px 24px;
 }
 
 .hero-fallback.visible {
@@ -442,34 +454,12 @@ button {
 .hero-content {
   position: relative;
   z-index: 2;
-  max-width: 720px;
-}
-
-.hero-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 13px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-strong);
-  background: var(--bg-glass-solid);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  margin-bottom: 24px;
-}
-
-.hero-kicker .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pearl);
+  max-width: 760px;
 }
 
 .hero-title {
-  margin: 0 0 20px;
-  font-size: clamp(46px, 6.8vw, 84px);
+  margin: 0 0 28px;
+  font-size: clamp(48px, 7.2vw, 90px);
   font-weight: 700;
   line-height: 0.96;
   letter-spacing: -0.045em;
@@ -480,28 +470,79 @@ button {
 }
 
 .hero-sub {
-  margin: 0 0 32px;
-  max-width: 540px;
-  font-size: clamp(16px, 1.5vw, 18.5px);
+  margin: 0 0 40px;
+  max-width: 500px;
+  font-size: clamp(16.5px, 1.5vw, 19px);
   color: var(--text-muted);
-  line-height: 1.58;
+  line-height: 1.55;
+}
+
+.hero-sub strong {
+  color: var(--text);
+  font-weight: 500;
 }
 
 .hero-ctas {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 42px;
+  gap: 24px;
+  margin-bottom: 0;
+}
+
+.hero-text-link {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.24);
+  text-underline-offset: 5px;
+  transition: color 0.18s ease, text-decoration-color 0.18s ease;
+}
+
+.hero-text-link:hover {
+  color: var(--text);
+  text-decoration-color: var(--pearl);
+}
+
+[data-theme="light"] .hero-text-link {
+  text-decoration-color: rgba(11, 11, 13, 0.24);
+}
+
+.hero-meta-band {
+  border-top: 1px solid var(--border);
+  padding: 28px 0 8px;
+  background: var(--bg-void);
+}
+
+.hero-meta-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hero-meta-kicker {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+}
+
+.hero-meta-note {
+  margin: 0;
+  max-width: 660px;
+  font-size: 14.5px;
+  color: var(--text-muted);
+  line-height: 1.55;
 }
 
 .trust-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 18px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
+  gap: 10px 20px;
+  padding-top: 4px;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-dim);
@@ -531,8 +572,8 @@ button {
   background: linear-gradient(
     90deg,
     var(--bg-void) 0%,
-    rgba(5, 5, 6, 0.72) 42%,
-    rgba(5, 5, 6, 0.14) 76%,
+    rgba(5, 5, 6, 0.84) 46%,
+    rgba(5, 5, 6, 0.28) 78%,
     transparent 100%
   );
 }
@@ -541,8 +582,8 @@ button {
   background: linear-gradient(
     90deg,
     var(--bg-void) 0%,
-    rgba(242, 242, 244, 0.8) 44%,
-    rgba(242, 242, 244, 0.16) 76%,
+    rgba(242, 242, 244, 0.88) 48%,
+    rgba(242, 242, 244, 0.28) 78%,
     transparent 100%
   );
 }
@@ -1283,14 +1324,18 @@ button {
   }
 
   .hero {
-    padding-top: 104px;
+    padding: 132px 0 88px;
+  }
+
+  .hero-canvas-wrap {
+    opacity: 0.42;
   }
 
   .hero-scrim {
     background: linear-gradient(
       180deg,
-      rgba(5, 5, 6, 0.88) 0%,
-      rgba(5, 5, 6, 0.76) 62%,
+      rgba(5, 5, 6, 0.92) 0%,
+      rgba(5, 5, 6, 0.82) 64%,
       var(--bg-void) 100%
     );
   }
