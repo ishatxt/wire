@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
@@ -29,14 +29,12 @@
         }
       }
     </script>
-    <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
-    <script defer src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js"></script>
   </head>
   <body>
-    <!-- Floating Frosted Pill Navbar -->
-    <div class="navbar-wrap">
-      <nav class="navbar" aria-label="Primary navigation">
+    <div class="scroll-light-bg" aria-hidden="true"></div>
+    <!-- Full-Width Frosted Grid Navbar -->
+    <header class="navbar-wrap">
+      <nav class="navbar container" aria-label="Primary navigation">
         <a href="#top" class="nav-brand">
           <img src="./favicon.svg" alt="wire logo" width="26" height="26" />
           <span>wire</span>
@@ -66,19 +64,38 @@
           <a href="#install" class="nav-link-cta">Download v0.4.4</a>
         </div>
       </nav>
-    </div>
+    </header>
 
     <main id="top">
       <!-- 1. FULL-VIEWPORT 3D HERO -->
       <section class="hero" aria-label="Hero">
         <div class="hero-canvas-wrap">
           <canvas id="heroCanvas" aria-hidden="true"></canvas>
-          <div id="heroFallback" class="hero-fallback" aria-hidden="true"></div>
+          <img
+            id="heroFallback"
+            class="hero-fallback"
+            data-src="./assets/hero-fallback.webp"
+            alt=""
+            width="1152"
+            height="720"
+            decoding="async"
+            aria-hidden="true"
+          />
+          <noscript>
+            <img
+              class="hero-fallback visible"
+              src="./assets/hero-fallback.webp"
+              alt=""
+              width="1152"
+              height="720"
+              aria-hidden="true"
+            />
+          </noscript>
         </div>
         <div class="hero-scrim" aria-hidden="true"></div>
 
         <div class="container hero-content">
-          <h1 class="hero-title">
+          <h1 class="hero-title" aria-label="Direct OS Control. At Wire Speed.">
             Direct OS Control.<br />
             <span class="pearl-line">At Wire Speed.</span>
           </h1>
@@ -91,11 +108,20 @@
               class="btn-pill lg btn-primary"
             >
               Download Desktop App
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg class="btn-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M12 4v12m0 0l-5-5m5 5l5-5M5 20h14" />
               </svg>
             </a>
             <a href="#install" class="hero-text-link">Quick Install CLI</a>
+          </div>
+        </div>
+        <div class="hero-fg-layer" aria-hidden="true">
+          <div class="container hero-fg-grid">
+            <div class="hero-fg-marks">
+              <span class="hero-fg-rule"></span>
+              <span class="hero-fg-tick hero-fg-tick-l"></span>
+              <span class="hero-fg-tick hero-fg-tick-r"></span>
+            </div>
           </div>
         </div>
       </section>
@@ -117,45 +143,50 @@
       </div>
 
       <!-- 2. SCROLL-ANIMATED LIVE DASHBOARD PREVIEW STAGE -->
-      <section class="section preview-stage dot-field" id="preview">
-        <div class="container">
-          <div class="section-eyebrow">Mission Control Preview</div>
-          <h2 class="section-title">Embedded telemetry. Zero bloat.</h2>
-          <p class="section-sub">
-            A single-file dashboard compiled straight into the Rust binary serves live dot-matrix
-            counters, approval queues, diff rollbacks, and trace replay on port 5555.
-          </p>
+      <section class="section preview-stage dot-field pin-runway" id="preview">
+        <div class="pin-stage">
+          <div class="container">
+            <div class="section-eyebrow">Mission Control Preview</div>
+            <h2 class="section-title">Embedded telemetry. Zero bloat.</h2>
+            <p class="section-sub">
+              A single-file dashboard compiled straight into the Rust binary serves live dot-matrix
+              counters, approval queues, diff rollbacks, and trace replay on port 5555.
+            </p>
 
-          <div class="glass-card preview-window reveal" id="previewWindow">
-            <div class="preview-chrome">
-              <div class="chrome-dots"><span></span><span></span><span></span></div>
-              <div class="chrome-url">http://127.0.0.1:5555 — Mission Control</div>
-              <div class="chrome-live">SSE LIVE</div>
-            </div>
-            <div class="preview-body">
-              <div class="dot-tiles-grid">
-                <div class="dot-tile">
-                  <div class="dot-tile-head"><span>MCP CALLS</span><span>REQ/M</span></div>
-                  <canvas id="tileCalls" height="54" aria-label="Live MCP calls dot-matrix display"></canvas>
-                </div>
-                <div class="dot-tile">
-                  <div class="dot-tile-head"><span>AVG LATENCY</span><span>MS</span></div>
-                  <canvas id="tileLatency" height="54" aria-label="Live latency dot-matrix display"></canvas>
-                </div>
-                <div class="dot-tile">
-                  <div class="dot-tile-head"><span>SYSTEM PULSE</span><span>RAM 4.5M</span></div>
-                  <canvas id="tilePulse" height="54" aria-label="System pulse dot-matrix display"></canvas>
-                </div>
+            <div class="glass-card preview-window reveal" id="previewWindow">
+              <div class="preview-chrome">
+                <div class="chrome-dots"><span></span><span></span><span></span></div>
+                <div class="chrome-url">http://127.0.0.1:5555 — Mission Control</div>
+                <div class="chrome-live">SSE LIVE</div>
               </div>
-
-              <div class="preview-chart-card">
-                <div class="chart-head">
-                  <div class="chart-title">Execution Latency &amp; Throughput</div>
-                  <div class="chart-readout" id="chartReadout">
-                    Hover chart to inspect · <strong>3.2 ms</strong> avg
+              <div class="pin-progress-track" aria-hidden="true">
+                <div class="pin-progress-fill" id="pinProgressFill"></div>
+              </div>
+              <div class="preview-body">
+                <div class="dot-tiles-grid" id="previewTiles">
+                  <div class="dot-tile">
+                    <div class="dot-tile-head"><span>MCP CALLS</span><span>REQ/M</span></div>
+                    <canvas id="tileCalls" height="54" aria-label="Live MCP calls dot-matrix display"></canvas>
+                  </div>
+                  <div class="dot-tile">
+                    <div class="dot-tile-head"><span>AVG LATENCY</span><span>MS</span></div>
+                    <canvas id="tileLatency" height="54" aria-label="Live latency dot-matrix display"></canvas>
+                  </div>
+                  <div class="dot-tile">
+                    <div class="dot-tile-head"><span>SYSTEM PULSE</span><span>RAM 4.5M</span></div>
+                    <canvas id="tilePulse" height="54" aria-label="System pulse dot-matrix display"></canvas>
                   </div>
                 </div>
-                <canvas id="previewChart" height="220" aria-label="Interactive latency area chart"></canvas>
+
+                <div class="preview-chart-card" id="previewChartCard">
+                  <div class="chart-head">
+                    <div class="chart-title">Execution Latency &amp; Throughput</div>
+                    <div class="chart-readout" id="chartReadout">
+                      Hover chart to inspect · <strong>3.2 ms</strong> avg
+                    </div>
+                  </div>
+                  <canvas id="previewChart" height="220" aria-label="Interactive latency area chart"></canvas>
+                </div>
               </div>
             </div>
           </div>
@@ -223,7 +254,7 @@
               <div class="diff-box">
                 <div class="diff-del">- timeout_ms: 30_000,</div>
                 <div class="diff-add">+ timeout_ms: 4_500,</div>
-                <div style="margin-top: 6px; color: var(--text-dim)">Snapshot #14 · Ready to restore</div>
+                <div class="diff-meta">Snapshot #14 · Ready to restore</div>
               </div>
             </article>
 
@@ -238,26 +269,26 @@
                 </p>
               </div>
               <svg class="mesh-svg" viewBox="0 0 320 148" fill="none" aria-label="QUIC Fleet Mesh topology">
-                <line x1="68" y1="84" x2="160" y2="38" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
-                <line x1="160" y1="38" x2="254" y2="86" stroke="rgba(242,181,212,0.55)" stroke-width="1.4" />
-                <line x1="68" y1="84" x2="254" y2="86" stroke="rgba(255,255,255,0.16)" stroke-width="1.2" />
-                <line x1="160" y1="38" x2="160" y2="118" stroke="rgba(255,255,255,0.18)" stroke-width="1.2" />
+                <line x1="68" y1="84" x2="160" y2="38" stroke="var(--line)" stroke-width="1.2" stroke-dasharray="4 4" />
+                <line x1="160" y1="38" x2="254" y2="86" stroke="var(--text-muted)" stroke-width="1.4" />
+                <line x1="68" y1="84" x2="254" y2="86" stroke="var(--line)" stroke-width="1.2" />
+                <line x1="160" y1="38" x2="160" y2="118" stroke="var(--line)" stroke-width="1.2" />
 
-                <circle cx="160" cy="38" r="14" fill="rgba(242,181,212,0.16)" stroke="#F2B5D4" stroke-width="1.5" />
-                <circle cx="160" cy="38" r="4" fill="#F2B5D4" />
-                <text x="160" y="16" text-anchor="middle" fill="#F5F5F7" font-family="Space Mono, monospace" font-size="10">@hub-linux</text>
+                <circle cx="160" cy="38" r="14" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.5" />
+                <circle cx="160" cy="38" r="4" fill="var(--accent)" />
+                <text x="160" y="16" text-anchor="middle" fill="var(--text)" font-family="Space Grotesk, sans-serif" font-size="12">@hub-linux</text>
 
-                <circle cx="68" cy="84" r="11" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.35)" stroke-width="1.2" />
-                <circle cx="68" cy="84" r="3.5" fill="#34D399" />
-                <text x="68" y="110" text-anchor="middle" fill="#9A9AA6" font-family="Space Mono, monospace" font-size="9.5">@laptop</text>
+                <circle cx="68" cy="84" r="11" fill="var(--bg)" stroke="var(--line)" stroke-width="1.2" />
+                <circle cx="68" cy="84" r="3.5" fill="var(--text-muted)" />
+                <text x="68" y="110" text-anchor="middle" fill="var(--text-muted)" font-family="Space Grotesk, sans-serif" font-size="12">@laptop</text>
 
-                <circle cx="254" cy="86" r="11" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.35)" stroke-width="1.2" />
-                <circle cx="254" cy="86" r="3.5" fill="#34D399" />
-                <text x="254" y="112" text-anchor="middle" fill="#9A9AA6" font-family="Space Mono, monospace" font-size="9.5">@gpu-box</text>
+                <circle cx="254" cy="86" r="11" fill="var(--bg)" stroke="var(--line)" stroke-width="1.2" />
+                <circle cx="254" cy="86" r="3.5" fill="var(--text-muted)" />
+                <text x="254" y="112" text-anchor="middle" fill="var(--text-muted)" font-family="Space Grotesk, sans-serif" font-size="12">@gpu-box</text>
 
-                <circle cx="160" cy="118" r="9" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.28)" stroke-width="1.2" />
-                <circle cx="160" cy="118" r="3" fill="#F5D0A9" />
-                <text x="160" y="140" text-anchor="middle" fill="#9A9AA6" font-family="Space Mono, monospace" font-size="9.5">@win-dev</text>
+                <circle cx="160" cy="118" r="9" fill="var(--bg)" stroke="var(--line)" stroke-width="1.2" />
+                <circle cx="160" cy="118" r="3" fill="var(--text-muted)" />
+                <text x="160" y="140" text-anchor="middle" fill="var(--text-muted)" font-family="Space Grotesk, sans-serif" font-size="12">@win-dev</text>
               </svg>
             </article>
 
@@ -354,10 +385,10 @@
             </article>
           </div>
 
-          <article class="glass-card cmd-card reveal" style="margin-top: 22px; padding: 24px">
-            <div class="cmd-label" style="flex-wrap: wrap; gap: 10px">
+          <article class="glass-card cmd-card guide-card reveal">
+            <div class="cmd-label guide-card-head">
               <span>Connect Your AI</span>
-              <div style="display: flex; flex-wrap: wrap; gap: 6px" role="tablist" aria-label="AI client setup tabs">
+              <div class="guide-tabs" role="tablist" aria-label="AI client setup tabs">
                 <button type="button" class="btn-pill sm btn-primary" role="tab" aria-selected="true" data-guide-tab="claude-web">Claude.ai (Web &amp; Mobile)</button>
                 <button type="button" class="btn-pill sm btn-glass" role="tab" aria-selected="false" data-guide-tab="chatgpt-web">ChatGPT (Web)</button>
                 <button type="button" class="btn-pill sm btn-glass" role="tab" aria-selected="false" data-guide-tab="cli">Claude Code / Gemini CLI</button>
@@ -366,33 +397,33 @@
             </div>
 
             <div data-guide-panel="claude-web">
-              <p style="margin: 4px 0 10px; font-size: 13.5px; color: var(--text-muted)">
-                <strong style="color: var(--text)">Step 1:</strong> Settings → Connectors → Add Custom Connector. <strong style="color: var(--text)">Step 2:</strong> Paste URL + Bearer Token.
+              <p class="guide-step-copy">
+                <strong>Step 1:</strong> Settings → Connectors → Add Custom Connector. <strong>Step 2:</strong> Paste URL + Bearer Token.
               </p>
               <div class="cmd-line">
                 <code id="guideClaudeWeb">URL: https://&lt;tunnel&gt;/mcp/d/&lt;slug&gt;  |  Authorization: Bearer YOUR_WIRE_KEY</code>
                 <button type="button" class="copy-btn" data-copy-target="guideClaudeWeb">Copy</button>
               </div>
-              <p style="margin: 10px 0 0; font-size: 12px; color: var(--text-dim)">
+              <p class="guide-footnote">
                 Web AIs require a public HTTPS URL — turn on Cloudflare Quick Tunnel (1 click) in the Tunnels tab if you are currently on Local Only.
               </p>
             </div>
 
             <div data-guide-panel="chatgpt-web" hidden>
-              <p style="margin: 4px 0 10px; font-size: 13.5px; color: var(--text-muted)">
-                <strong style="color: var(--text)">Step 1:</strong> Plugins → + Add Custom MCP Server. <strong style="color: var(--text)">Step 2:</strong> Paste HTTPS URL + Auth Token.
+              <p class="guide-step-copy">
+                <strong>Step 1:</strong> Plugins → + Add Custom MCP Server. <strong>Step 2:</strong> Paste HTTPS URL + Auth Token.
               </p>
               <div class="cmd-line">
                 <code id="guideChatgptWeb">URL: https://&lt;tunnel&gt;/mcp/d/&lt;slug&gt;  |  Authorization: Bearer YOUR_WIRE_KEY</code>
                 <button type="button" class="copy-btn" data-copy-target="guideChatgptWeb">Copy</button>
               </div>
-              <p style="margin: 10px 0 0; font-size: 12px; color: var(--text-dim)">
+              <p class="guide-footnote">
                 Web AIs require a public HTTPS URL — turn on Cloudflare Quick Tunnel (1 click) in the Tunnels tab if you are currently on Local Only.
               </p>
             </div>
 
             <div data-guide-panel="cli" hidden>
-              <p style="margin: 4px 0 10px; font-size: 13.5px; color: var(--text-muted)">
+              <p class="guide-step-copy">
                 Run in your terminal for Claude Code, or add the HTTP endpoint to <span class="mono">~/.gemini/settings.json</span>.
               </p>
               <div class="cmd-line">
@@ -404,7 +435,7 @@
             </div>
 
             <div data-guide-panel="cursor-windsurf" hidden>
-              <p style="margin: 4px 0 10px; font-size: 13.5px; color: var(--text-muted)">
+              <p class="guide-step-copy">
                 Paste into <span class="mono">~/.cursor/mcp.json</span> or your Windsurf MCP configuration file.
               </p>
               <div class="cmd-line">
@@ -512,7 +543,7 @@
           <div class="checksum-note">
             <span>Every release archive is verified automatically on build.</span>
             <a href="https://github.com/ishatxt/wire/releases/latest/download/checksums.txt">
-              View SHA-256 checksums.txt →
+              View SHA-256 checksums.txt <span class="link-arrow" aria-hidden="true">→</span>
             </a>
           </div>
         </div>
@@ -526,7 +557,7 @@
 
           <div class="faq-list">
             <div class="faq-item">
-              <button type="button" class="faq-q">
+              <button type="button" class="faq-q" aria-expanded="false">
                 <span>Does wire send my source code to any cloud server?</span>
                 <span class="faq-icon">+</span>
               </button>
@@ -538,7 +569,7 @@
               </div>
             </div>
             <div class="faq-item">
-              <button type="button" class="faq-q">
+              <button type="button" class="faq-q" aria-expanded="false">
                 <span>How does Guarded Mode protect my files?</span>
                 <span class="faq-icon">+</span>
               </button>
@@ -551,7 +582,7 @@
               </div>
             </div>
             <div class="faq-item">
-              <button type="button" class="faq-q">
+              <button type="button" class="faq-q" aria-expanded="false">
                 <span>Can I use wire with Claude.ai, ChatGPT Web, Claude Code, Gemini CLI, and Cursor at once?</span>
                 <span class="faq-icon">+</span>
               </button>
@@ -564,7 +595,7 @@
               </div>
             </div>
             <div class="faq-item">
-              <button type="button" class="faq-q">
+              <button type="button" class="faq-q" aria-expanded="false">
                 <span>Is there a macOS build?</span>
                 <span class="faq-icon">+</span>
               </button>
@@ -585,12 +616,12 @@
     <footer class="footer">
       <div class="container">
         <div class="footer-top">
-          <div>
+          <div class="footer-brand-col">
             <a href="#top" class="nav-brand">
               <img src="./favicon.svg" alt="wire mark" width="26" height="26" />
               <span>wire</span>
             </a>
-            <p style="margin: 10px 0 0; color: var(--text-muted); font-size: 13.5px; max-width: 320px">
+            <p class="footer-desc">
               Pure Rust MCP engine and native desktop Control Center for fast, jailed AI workflows.
             </p>
           </div>

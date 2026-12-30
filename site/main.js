@@ -1,21 +1,103 @@
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+/* Main site script — Three.js hero loads lazily after first text paint */
 
 /* ── 1. Theme Toggle ── */
 const root = document.documentElement;
 const themeBtn = document.getElementById('themeToggle');
 const savedTheme = localStorage.getItem('wire_site_theme');
+let manualTheme = null;
 if (savedTheme === 'light' || savedTheme === 'dark') {
   root.setAttribute('data-theme', savedTheme);
+  // Treat saved theme only when user explicitly toggled in this session?
+  // Let scroll-driven transition run cleanly from dark->light on fresh visits.
 }
 
 let onThemeChanged = () => {};
+let onManualThemeToggle = () => {};
 themeBtn?.addEventListener('click', () => {
   const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  manualTheme = next;
   root.setAttribute('data-theme', next);
+  root.setAttribute('data-scroll-band', next);
   localStorage.setItem('wire_site_theme', next);
+  onManualThemeToggle(next);
   onThemeChanged(next);
 });
+
+/* ── 1b. One-Time Staggered Hero Headline Reveal ── */
+let heroRevealPlayed = false;
+function initHeroHeadlineReveal() {
+  if (heroRevealPlayed) return;
+  const content = document.querySelector('.hero-content');
+  const title = content?.querySelector('.hero-title');
+  if (!content || !title) return;
+
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReduced) {
+    heroRevealPlayed = true;
+    return;
+  }
+
+  heroRevealPlayed = true;
+  const fullLabel = (title.getAttribute('aria-label') || title.textContent || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  title.setAttribute('aria-label', fullLabel);
+
+  let charIndex = 0;
+  const splitTextNode = (node) => {
+    const frag = document.createDocumentFragment();
+    const parts = (node.nodeValue || '').split(/(\s+)/);
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) {
+        frag.appendChild(document.createTextNode(' '));
+        continue;
+      }
+      const word = document.createElement('span');
+      word.className = 'hero-word';
+      word.setAttribute('aria-hidden', 'true');
+      for (const ch of Array.from(part)) {
+        const span = document.createElement('span');
+        span.className = 'hero-char';
+        span.setAttribute('aria-hidden', 'true');
+        span.style.setProperty('--char-index', String(charIndex));
+        span.textContent = ch;
+        word.appendChild(span);
+        charIndex += 1;
+      }
+      frag.appendChild(word);
+    }
+    return frag;
+  };
+
+  const transformElement = (el) => {
+    const children = Array.from(el.childNodes);
+    for (const child of children) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        if ((child.nodeValue || '').trim().length > 0) {
+          el.replaceChild(splitTextNode(child), child);
+        }
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        if (child.tagName === 'BR') continue;
+        child.setAttribute('aria-hidden', 'true');
+        transformElement(child);
+      }
+    }
+  };
+
+  try {
+    transformElement(title);
+    content.classList.add('hero-anim-play');
+    // Remove temporary animation class right after 1.2s finish so compositing stays light
+    window.setTimeout(() => {
+      content.classList.remove('hero-anim-play');
+      content.setAttribute('data-hero-reveal', 'done');
+    }, 1260);
+  } catch {
+    content.classList.remove('hero-anim-play');
+  }
+}
+initHeroHeadlineReveal();
 
 /* ── 2. rAF-Throttled Mouse-Tracking Glass Spotlight ── */
 const glassCards = Array.from(document.querySelectorAll('.glass-card'));
@@ -42,15 +124,72 @@ window.addEventListener(
   { passive: true },
 );
 
+/* ── 2b. Shared Button Async State Helper (loading / success / error / idle) ── */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function createStateIcon(kind) {
+  if (kind === 'loading') {
+    const spinner = document.createElement('span');
+    spinner.className = 'btn-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    return spinner;
+  }
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'btn-state-icon');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', kind === 'success' ? 'M3.5 8.5l3 3 6-6.5' : 'M4 4l8 8M12 4l-8 8');
+  svg.appendChild(path);
+  return svg;
+}
+
+function setButtonState(btn, state, label) {
+  if (!btn) return;
+  if (state === 'idle') {
+    btn.removeAttribute('data-state');
+    btn.removeAttribute('aria-busy');
+    btn.disabled = false;
+    btn.classList.remove('copied');
+    btn.textContent = label;
+    return;
+  }
+  btn.setAttribute('data-state', state);
+  btn.setAttribute('aria-busy', state === 'loading' ? 'true' : 'false');
+  btn.disabled = state === 'loading';
+  btn.classList.toggle('copied', state === 'success' && btn.classList.contains('copy-btn'));
+  btn.textContent = '';
+  btn.appendChild(createStateIcon(state));
+  btn.appendChild(document.createTextNode(label));
+}
+
+const waitMs = (ms) =>
+  new Promise((resolve) =>
+    window.setTimeout(
+      resolve,
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms,
+    ),
+  );
+
 /* ── 3. Interactive Panic Kill-Switch Demo ── */
 const panicDemo = document.getElementById('panicDemo');
 const panicToggle = document.getElementById('panicToggle');
 const panicStatusText = document.getElementById('panicStatusText');
 const panicSubText = document.getElementById('panicSubText');
 let panicLocked = false;
+let panicResetTimer = 0;
 
-panicToggle?.addEventListener('click', () => {
-  panicLocked = !panicLocked;
+panicToggle?.addEventListener('click', async () => {
+  if (panicToggle.getAttribute('data-state') === 'loading') return;
+  window.clearTimeout(panicResetTimer);
+  const nextLocked = !panicLocked;
+  setButtonState(panicToggle, 'loading', nextLocked ? 'Locking…' : 'Unlocking…');
+  await waitMs(260);
+  panicLocked = nextLocked;
   panicDemo?.classList.toggle('locked', panicLocked);
   if (panicStatusText) {
     panicStatusText.textContent = panicLocked
@@ -62,33 +201,56 @@ panicToggle?.addEventListener('click', () => {
       ? 'Zero filesystem or shell calls accepted'
       : 'Writes await explicit human approval';
   }
-  if (panicToggle) {
-    panicToggle.textContent = panicLocked ? 'UNLOCK ENGINE' : 'LOCK NOW';
-  }
+  const settledLabel = panicLocked ? 'UNLOCK ENGINE' : 'LOCK NOW';
+  setButtonState(panicToggle, 'success', settledLabel);
+  panicResetTimer = window.setTimeout(() => {
+    setButtonState(panicToggle, 'idle', settledLabel);
+  }, 1200);
 });
 
-/* ── 4. Copy Buttons ── */
-document.querySelectorAll('.copy-btn').forEach((btn) => {
-  btn.addEventListener('click', async () => {
-    const targetId = btn.getAttribute('data-copy-target');
-    const code = targetId ? document.getElementById(targetId)?.textContent?.trim() : '';
-    if (!code) return;
+/* ── 4. Copy Buttons (loading -> success / error inside button) ── */
+async function copyText(code) {
+  if (!code) return false;
+  if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(code);
+      return true;
     } catch {
-      const ta = document.createElement('textarea');
-      ta.value = code;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
+      // Fallback below when clipboard permission is unavailable
     }
-    btn.classList.add('copied');
-    btn.textContent = 'Copied';
-    setTimeout(() => {
-      btn.classList.remove('copied');
-      btn.textContent = 'Copy';
-    }, 1800);
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = code;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return Boolean(ok);
+  } catch {
+    return false;
+  }
+}
+
+document.querySelectorAll('.copy-btn').forEach((btn) => {
+  let resetTimer = 0;
+  btn.addEventListener('click', async () => {
+    if (btn.getAttribute('data-state') === 'loading') return;
+    window.clearTimeout(resetTimer);
+    const targetId = btn.getAttribute('data-copy-target');
+    const code = targetId ? document.getElementById(targetId)?.textContent?.trim() : '';
+    setButtonState(btn, 'loading', 'Copying…');
+    const [ok] = await Promise.all([copyText(code), waitMs(220)]);
+    if (ok) {
+      setButtonState(btn, 'success', 'Copied');
+      resetTimer = window.setTimeout(() => setButtonState(btn, 'idle', 'Copy'), 1800);
+    } else {
+      setButtonState(btn, 'error', 'Failed');
+      resetTimer = window.setTimeout(() => setButtonState(btn, 'idle', 'Copy'), 2200);
+    }
   });
 });
 
@@ -116,6 +278,7 @@ document.querySelectorAll('.faq-item').forEach((item) => {
   const panel = item.querySelector('.faq-a');
   trigger?.addEventListener('click', () => {
     const isOpen = item.classList.toggle('open');
+    trigger.setAttribute('aria-expanded', String(isOpen));
     if (panel) {
       panel.style.maxHeight = isOpen ? `${panel.scrollHeight + 8}px` : '0px';
     }
@@ -170,9 +333,9 @@ function sizeCanvas(canvas) {
 
 function renderDotTiles(t) {
   const isLight = root.getAttribute('data-theme') === 'light';
-  const ink = isLight ? '#0B0B0D' : '#F5F5F7';
-  const off = isLight ? 'rgba(11,11,13,0.08)' : 'rgba(255,255,255,0.08)';
-  const pearl = isLight ? '#C75F93' : '#F2B5D4';
+  const ink = isLight ? '#161114' : '#F7F2F5';
+  const off = isLight ? '#DFD6DA' : '#282125';
+  const pearl = isLight ? '#9E356B' : '#F2B5D4';
 
   const c1 = document.getElementById('tileCalls');
   if (c1) {
@@ -225,8 +388,8 @@ function renderDotTiles(t) {
     ];
     rows.forEach((row, ri) => {
       const y = 12 + ri * 16;
-      ctx.fillStyle = isLight ? '#52525B' : '#8E8E98';
-      ctx.font = '10px "Space Mono", monospace';
+      ctx.fillStyle = isLight ? '#62565C' : '#A99EA4';
+      ctx.font = '12px "Space Grotesk", sans-serif';
       ctx.fillText(row.label, 2, y + 3);
       const count = 18;
       const lit = Math.round(row.pct * count);
@@ -265,10 +428,10 @@ function drawPreviewChart() {
   ctx.clearRect(0, 0, w, h);
 
   const isLight = root.getAttribute('data-theme') === 'light';
-  const pearl = isLight ? '#C75F93' : '#F2B5D4';
-  const lineEnd = isLight ? '#0B0B0D' : '#FFFFFF';
-  const grid = isLight ? 'rgba(11,11,13,0.08)' : 'rgba(255,255,255,0.07)';
-  const muted = isLight ? '#52525B' : '#71717A';
+  const pearl = isLight ? '#9E356B' : '#F2B5D4';
+  const lineEnd = isLight ? '#161114' : '#F7F2F5';
+  const grid = isLight ? '#DFD6DA' : '#282125';
+  const muted = isLight ? '#62565C' : '#A99EA4';
 
   const pad = { l: 38, r: 18, t: 22, b: 36 };
   const cw = w - pad.l - pad.r;
@@ -277,7 +440,7 @@ function drawPreviewChart() {
 
   ctx.strokeStyle = grid;
   ctx.lineWidth = 1;
-  ctx.font = '10px "Space Mono", monospace';
+  ctx.font = '12px "Space Grotesk", sans-serif';
   ctx.fillStyle = muted;
   for (let i = 0; i <= 4; i++) {
     const y = pad.t + (ch / 4) * i;
@@ -295,31 +458,9 @@ function drawPreviewChart() {
     ...d,
   }));
 
-  // Gradient fill
-  const area = ctx.createLinearGradient(0, pad.t, 0, pad.t + ch);
-  area.addColorStop(0, isLight ? 'rgba(199,95,147,0.22)' : 'rgba(242,181,212,0.22)');
-  area.addColorStop(1, 'rgba(242,181,212,0)');
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x, pad.t + ch);
-  pts.forEach((p, i) => {
-    if (i === 0) ctx.lineTo(p.x, p.y);
-    else {
-      const prev = pts[i - 1];
-      const cx = (prev.x + p.x) / 2;
-      ctx.bezierCurveTo(cx, prev.y, cx, p.y, p.x, p.y);
-    }
-  });
-  ctx.lineTo(pts[pts.length - 1].x, pad.t + ch);
-  ctx.closePath();
-  ctx.fillStyle = area;
-  ctx.fill();
-
-  // Curve stroke
-  const strokeGrad = ctx.createLinearGradient(pad.l, 0, w - pad.r, 0);
-  strokeGrad.addColorStop(0, lineEnd);
-  strokeGrad.addColorStop(1, pearl);
-  ctx.strokeStyle = strokeGrad;
-  ctx.lineWidth = 2.2;
+  // Flat curve stroke (no gradients or colored glow)
+  ctx.strokeStyle = lineEnd;
+  ctx.lineWidth = 2;
   ctx.beginPath();
   pts.forEach((p, i) => {
     if (i === 0) ctx.moveTo(p.x, p.y);
@@ -333,7 +474,7 @@ function drawPreviewChart() {
 
   // Active crosshair
   const act = pts[Math.max(0, Math.min(pts.length - 1, hoverIdx))];
-  ctx.strokeStyle = isLight ? 'rgba(11,11,13,0.28)' : 'rgba(255,255,255,0.28)';
+  ctx.strokeStyle = grid;
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
@@ -342,26 +483,22 @@ function drawPreviewChart() {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Node glow
-  ctx.fillStyle = isLight ? 'rgba(199,95,147,0.24)' : 'rgba(242,181,212,0.28)';
-  ctx.beginPath();
-  ctx.arc(act.x, act.y, 10, 0, Math.PI * 2);
-  ctx.fill();
+  // Single accent active point
   ctx.fillStyle = pearl;
   ctx.beginPath();
   ctx.arc(act.x, act.y, 4.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Inverted stark X-axis pill
+  // Flat X-axis active pill
   const pillW = 48;
   const pillH = 20;
   const px = Math.min(Math.max(act.x - pillW / 2, pad.l), w - pad.r - pillW);
   const py = pad.t + ch + 10;
-  ctx.fillStyle = isLight ? '#0B0B0D' : '#FFFFFF';
+  ctx.fillStyle = pearl;
   ctx.beginPath();
   ctx.roundRect(px, py, pillW, pillH, 999);
   ctx.fill();
-  ctx.fillStyle = isLight ? '#F5F5F7' : '#050506';
+  ctx.fillStyle = isLight ? '#FAF6F8' : '#0A0809';
   ctx.textAlign = 'center';
   ctx.fillText(act.t, px + pillW / 2, py + 13.5);
   ctx.textAlign = 'left';
@@ -391,298 +528,315 @@ window.addEventListener('resize', () => {
   drawPreviewChart();
 });
 
-/* ── 8. Three.js Hero Sculpture (with Software-WebGL Pacing) ── */
+/* ── 8. Lazy Three.js Glass Card Fan (loads after text paint) ── */
 const heroCanvas = document.getElementById('heroCanvas');
 const heroFallback = document.getElementById('heroFallback');
+const heroSection = document.querySelector('.hero');
 
-function initHero3D() {
-  if (!heroCanvas) return;
-  let renderer;
-  try {
-    const probe = heroCanvas.getContext('webgl2', { alpha: true }) || heroCanvas.getContext('webgl', { alpha: true });
-    if (!probe) throw new Error('No WebGL');
-    const dbg = probe.getExtension('WEBGL_debug_renderer_info');
-    const gpuStr = dbg ? String(probe.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
-    const isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpuStr);
+let syncHeroTheme = () => {};
+onThemeChanged = (next) => {
+  syncHeroTheme(next);
+  renderDotTiles(previewTick);
+  drawPreviewChart();
+};
 
-    renderer = new THREE.WebGLRenderer({
-      canvas: heroCanvas,
-      context: probe,
-      antialias: !isSoftwareGl,
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-    camera.position.set(0, 0.1, 8.6);
-
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-
-    const sculpture = new THREE.Group();
-    sculpture.position.set(3.05, -0.05, 0);
-    scene.add(sculpture);
-
-    // Core matte-obsidian brushed-chrome sphere
-    const coreMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#141418'),
-      metalness: 0.92,
-      roughness: 0.24,
-      envMapIntensity: 1.35,
-    });
-    const core = new THREE.Mesh(new THREE.SphereGeometry(1.42, 48, 48), coreMat);
-    sculpture.add(core);
-
-    // Inner dot-matrix lattice halo
-    const wireMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#f5f5f7'),
-      wireframe: true,
-      transparent: true,
-      opacity: 0.08,
-    });
-    const cage = new THREE.Mesh(new THREE.IcosahedronGeometry(1.62, 2), wireMat);
-    sculpture.add(cage);
-
-    // Beveled orbital chrome rings
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#d4d4dc'),
-      metalness: 0.95,
-      roughness: 0.18,
-    });
-    const pearlRingMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#f2b5d4'),
-      emissive: new THREE.Color('#d886b2'),
-      emissiveIntensity: 0.55,
-      metalness: 0.7,
-      roughness: 0.22,
-    });
-
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.08, 0.042, 20, 96), ringMat);
-    ring1.rotation.set(1.08, 0.42, 0.2);
-    sculpture.add(ring1);
-
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.44, 0.02, 16, 96), pearlRingMat);
-    ring2.rotation.set(-0.62, 0.85, 0.4);
-    sculpture.add(ring2);
-
-    // Flowing sculptural monochrome conduits orbiting tightly around the sphere
-    const conduitMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#b8b8c2'),
-      metalness: 0.88,
-      roughness: 0.28,
-    });
-    const curves = [
-      new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-2.15, -1.25, -0.7),
-        new THREE.Vector3(-1.05, -0.5, 1.35),
-        new THREE.Vector3(0.45, 1.0, 1.35),
-        new THREE.Vector3(2.05, 1.35, -0.45),
-      ]),
-      new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-1.85, 1.35, -0.55),
-        new THREE.Vector3(-0.7, 0.45, -1.45),
-        new THREE.Vector3(0.95, -0.95, 1.15),
-        new THREE.Vector3(2.25, -1.15, -0.25),
-      ]),
-    ];
-    curves.forEach((curve, idx) => {
-      const geo = new THREE.TubeGeometry(curve, 64, idx === 0 ? 0.048 : 0.032, 12, false);
-      sculpture.add(new THREE.Mesh(geo, idx === 0 ? conduitMat : pearlRingMat));
-    });
-
-    // Subtle micro-particle field
-    const pCount = 160;
-    const pPos = new Float32Array(pCount * 3);
-    for (let i = 0; i < pCount; i++) {
-      const rad = 2.8 + Math.random() * 3.2;
-      const th = Math.random() * Math.PI * 2;
-      const ph = Math.acos(2 * Math.random() - 1);
-      pPos[i * 3] = rad * Math.sin(ph) * Math.cos(th);
-      pPos[i * 3 + 1] = rad * Math.sin(ph) * Math.sin(th);
-      pPos[i * 3 + 2] = rad * Math.cos(ph);
-    }
-    const pGeo = new THREE.BufferGeometry();
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-    const pMat = new THREE.PointsMaterial({
-      color: '#f2b5d4',
-      size: 0.032,
-      transparent: true,
-      opacity: 0.6,
-    });
-    const particles = new THREE.Points(pGeo, pMat);
-    sculpture.add(particles);
-
-    // Lighting rig: cool specular key + Blush Pearl rim
-    const keyLight = new THREE.DirectionalLight('#ffffff', 2.4);
-    keyLight.position.set(5, 5, 6);
-    scene.add(keyLight);
-
-    const pearlRim = new THREE.PointLight('#f2b5d4', 18, 18, 1.5);
-    pearlRim.position.set(3.2, -1.5, 4.2);
-    scene.add(pearlRim);
-
-    const coolBack = new THREE.PointLight('#d8dce8', 8, 16, 1.5);
-    coolBack.position.set(-4, 3, -3);
-    scene.add(coolBack);
-
-    const resize = () => {
-      const w = heroCanvas.parentElement?.clientWidth || window.innerWidth;
-      const h = heroCanvas.parentElement?.clientHeight || window.innerHeight;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / Math.max(1, h);
-      camera.updateProjectionMatrix();
-      sculpture.position.x = w < 860 ? 0 : 3.05;
-      sculpture.scale.setScalar(w < 860 ? 0.68 : 0.96);
-    };
-    resize();
-    window.addEventListener('resize', resize);
-
-    let pointerX = 0;
-    let pointerY = 0;
-    window.addEventListener(
-      'pointermove',
-      (e) => {
-        pointerX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-        pointerY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-      },
-      { passive: true },
-    );
-
-    const syncTheme3D = (mode) => {
-      const isLight = mode === 'light';
-      coreMat.color.set(isLight ? '#2a2a32' : '#141418');
-      wireMat.color.set(isLight ? '#0b0b0d' : '#f5f5f7');
-      wireMat.opacity = isLight ? 0.08 : 0.075;
-      pMat.color.set(isLight ? '#c75f93' : '#f2b5d4');
-    };
-    syncTheme3D(root.getAttribute('data-theme'));
-
-    onThemeChanged = (next) => {
-      syncTheme3D(next);
-      renderDotTiles(previewTick);
-      drawPreviewChart();
-    };
-
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let lastT = performance.now();
-    let elapsed = 0;
-    let disposed = false;
-
-    const afterDraw = (fn) => {
-      const gl = renderer.getContext();
-      if (isSoftwareGl && typeof gl.fenceSync === 'function') {
-        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        gl.flush();
-        const poll = () => {
-          if (disposed) return;
-          const status = gl.clientWaitSync(sync, 0, 0);
-          if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED || status === gl.WAIT_FAILED) {
-            gl.deleteSync(sync);
-            setTimeout(fn, 80);
-          } else {
-            setTimeout(poll, 24);
-          }
-        };
-        setTimeout(poll, 24);
-      } else {
-        requestAnimationFrame(fn);
-      }
-    };
-
-    const tick = (now = performance.now()) => {
-      if (disposed) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
-      lastT = now;
-      elapsed += dt;
-
-      const scrollP = Math.min(1, window.scrollY / Math.max(1, window.innerHeight));
-      const targetRotY = elapsed * (reducedMotion ? 0.02 : 0.22) + pointerX * 0.28 + scrollP * 0.65;
-      const targetRotX = pointerY * 0.16 + Math.sin(elapsed * 0.35) * 0.08;
-
-      sculpture.rotation.y = THREE.MathUtils.damp(sculpture.rotation.y, targetRotY, 4.0, dt);
-      sculpture.rotation.x = THREE.MathUtils.damp(sculpture.rotation.x, targetRotX, 4.0, dt);
-      ring1.rotation.z += dt * (reducedMotion ? 0.02 : 0.26);
-      ring2.rotation.z -= dt * (reducedMotion ? 0.015 : 0.19);
-      cage.rotation.y -= dt * 0.08;
-      particles.rotation.y += dt * 0.05;
-      sculpture.position.y = -0.05 - scrollP * 0.85;
-
-      renderer.render(scene, camera);
-      if (!reducedMotion) afterDraw(() => tick(performance.now()));
-    };
-    tick(performance.now());
-
-    window.addEventListener('beforeunload', () => {
-      disposed = true;
-      pmrem.dispose();
-      envTex.dispose();
-      renderer.dispose();
-    });
-  } catch {
-    heroFallback?.classList.add('visible');
-    onThemeChanged = () => {
-      renderDotTiles(previewTick);
-      drawPreviewChart();
-    };
+function showHeroFallback(reason) {
+  if (heroCanvas) {
+    heroCanvas.setAttribute('data-hero-state', 'fallback');
+    heroCanvas.setAttribute('data-hero-reason', reason);
+    heroCanvas.style.display = 'none';
+  }
+  if (heroFallback) {
+    const src = heroFallback.getAttribute('data-src');
+    if (src && !heroFallback.getAttribute('src')) heroFallback.setAttribute('src', src);
+    heroFallback.classList.add('visible');
   }
 }
 
-initHero3D();
+function hasWebGL() {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
-/* ── 9. GSAP + ScrollTrigger + Lenis Smooth Choreography ── */
-window.addEventListener('load', () => {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const gsapLib = window.gsap;
-  const ScrollTriggerLib = window.ScrollTrigger;
-  const LenisLib = window.Lenis;
+async function initHero3D() {
+  if (!heroCanvas || !heroSection) return;
 
-  if (gsapLib && ScrollTriggerLib && !reduced) {
-    gsapLib.registerPlugin(ScrollTriggerLib);
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReduced) {
+    showHeroFallback('reduced-motion');
+    return;
+  }
 
-    if (LenisLib) {
-      const lenis = new LenisLib({ duration: 1.05, smoothWheel: true });
-      lenis.on('scroll', ScrollTriggerLib.update);
-      gsapLib.ticker.add((time) => lenis.raf(time * 1000));
-      gsapLib.ticker.lagSmoothing(0);
-    }
+  if (!hasWebGL()) {
+    showHeroFallback('no-webgl');
+    return;
+  }
 
-    gsapLib.utils.toArray('.reveal').forEach((el, idx) => {
-      gsapLib.fromTo(
-        el,
-        { y: 20, opacity: 0.9 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.65,
-          delay: (idx % 3) * 0.05,
-          ease: 'power2.out',
-          scrollTrigger: { trigger: el, start: 'top 90%', once: true },
-        },
-      );
+  heroCanvas.setAttribute('data-hero-state', 'loading');
+  try {
+    const { mountHeroFan } = await import('./hero3d.js');
+    const handle = await mountHeroFan({
+      canvas: heroCanvas,
+      fallback: heroFallback,
+      heroSection,
+      getTheme: () => root.getAttribute('data-theme') || 'dark',
+      onThemeHook: (fn) => {
+        syncHeroTheme = fn;
+      },
     });
+    if (!handle) {
+      showHeroFallback('init-failed');
+    }
+  } catch {
+    showHeroFallback('load-error');
+  }
+}
 
-    const previewEl = document.getElementById('previewWindow');
-    if (previewEl) {
-      gsapLib.fromTo(
-        previewEl,
-        { scale: 0.97, y: 18 },
-        {
-          scale: 1,
-          y: 0,
-          ease: 'power2.out',
-          scrollTrigger: {
-            trigger: previewEl,
-            start: 'top 88%',
-            end: 'top 35%',
-            scrub: 0.6,
-          },
-        },
-      );
+// Wait until hero text has painted before downloading Three.js & WebP card textures
+requestAnimationFrame(() => {
+  requestAnimationFrame(() => {
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(() => {
+        initHero3D();
+      }, { timeout: 450 });
+    } else {
+      window.setTimeout(initHero3D, 60);
+    }
+  });
+});
+
+/* ── 9. Single rAF Scroll-Linked Motion Loop (Native Scrolling Only) ── */
+const scrollLightBg = document.querySelector('.scroll-light-bg');
+const heroCanvasWrap = document.querySelector('.hero-canvas-wrap');
+const heroFgLayer = document.querySelector('.hero-fg-layer');
+const pinRunway = document.getElementById('preview');
+const previewTiles = document.getElementById('previewTiles');
+const previewChartCard = document.getElementById('previewChartCard');
+const pinProgressFill = document.getElementById('pinProgressFill');
+
+const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const smoothstep = (edge0, edge1, x) => {
+  const t = clamp01((x - edge0) / Math.max(1e-6, edge1 - edge0));
+  return t * t * (3 - 2 * t);
+};
+const lerp = (a, b, t) => a + (b - a) * t;
+
+let scrollRafId = 0;
+let lastAppliedTheme = root.getAttribute('data-theme') || 'dark';
+let lastAppliedBand = root.getAttribute('data-scroll-band') || lastAppliedTheme;
+let lastPinQ = -1;
+
+// Step opacity cleanly across the exact WCAG luminance crossover [0.45 -> 0.49]
+// so body/muted ink is guaranteed >= 4.5:1 at every scroll position.
+function mapScrollOpacity(rawP) {
+  if (rawP < 0.5) return rawP * 0.9;
+  return 0.49 + (rawP - 0.5) * 1.02;
+}
+
+function resolveScrollTheme(opacity) {
+  if (opacity <= 0.20) return { theme: 'dark', band: 'dark' };
+  if (opacity <= 0.45) return { theme: 'dark', band: 'mid-dark' };
+  if (opacity < 0.85) return { theme: 'light', band: 'mid-light' };
+  return { theme: 'light', band: 'light' };
+}
+
+function applyScrollMotion() {
+  scrollRafId = 0;
+  const reduced = reducedMotionQuery.matches;
+  const y = Math.max(0, window.scrollY || window.pageYOffset || 0);
+  const vh = Math.max(1, window.innerHeight || 900);
+
+  // 1. Scroll-driven dark-to-light background overlay (reversible)
+  if (manualTheme !== null) {
+    const manualOp = manualTheme === 'light' ? 1 : 0;
+    if (scrollLightBg) scrollLightBg.style.opacity = String(manualOp);
+    document.body.setAttribute('data-scroll-p', String(manualOp));
+    document.body.setAttribute('data-scroll-opacity', String(manualOp));
+    lastAppliedTheme = manualTheme;
+    lastAppliedBand = manualTheme;
+  } else {
+    const rawP = reduced ? (savedTheme === 'light' ? 1 : 0) : clamp01((y - vh * 0.12) / (vh * 0.78));
+    const opacity = reduced ? rawP : mapScrollOpacity(rawP);
+    if (scrollLightBg) scrollLightBg.style.opacity = opacity.toFixed(4);
+    document.body.setAttribute('data-scroll-p', rawP.toFixed(3));
+    document.body.setAttribute('data-scroll-opacity', opacity.toFixed(3));
+
+    const { theme, band } = resolveScrollTheme(opacity);
+    if (band !== lastAppliedBand || theme !== lastAppliedTheme) {
+      root.classList.add('band-snap');
+      if (band !== lastAppliedBand) {
+        root.setAttribute('data-scroll-band', band);
+        lastAppliedBand = band;
+      }
+      if (theme !== lastAppliedTheme) {
+        root.setAttribute('data-theme', theme);
+        lastAppliedTheme = theme;
+        onThemeChanged(theme);
+      }
+      // Force style flush so colors update immediately without lagging behind scroll
+      void root.offsetHeight;
+      requestAnimationFrame(() => root.classList.remove('band-snap'));
     }
   }
-});
+
+  // Reduced motion: zero parallax movement and static crisp pinned section
+  if (reduced) {
+    if (heroCanvasWrap) heroCanvasWrap.style.transform = '';
+    if (heroFgLayer) heroFgLayer.style.transform = '';
+    if (previewTiles) {
+      previewTiles.style.transform = '';
+      previewTiles.style.opacity = '1';
+    }
+    if (previewChartCard) {
+      previewChartCard.style.transform = '';
+      previewChartCard.style.opacity = '1';
+    }
+    if (pinProgressFill) pinProgressFill.style.transform = 'scaleX(1)';
+    if (pinRunway) {
+      pinRunway.setAttribute('data-pin-q', 'static');
+      pinRunway.setAttribute('data-pin-phase', 'static');
+    }
+    return;
+  }
+
+  // 2. Three-layer hero parallax (bg slow, content normal 1.0x, fg faster)
+  const heroScroll = Math.min(y, vh * 1.25);
+  if (heroCanvasWrap) {
+    heroCanvasWrap.style.transform = `translate3d(0, ${(heroScroll * 0.28).toFixed(2)}px, 0)`;
+  }
+  if (heroFgLayer) {
+    heroFgLayer.style.transform = `translate3d(0, ${(-heroScroll * 0.30).toFixed(2)}px, 0)`;
+  }
+
+  // 3. Pinned #preview stage (transform + opacity only, 3 phases over 1 screen)
+  if (pinRunway) {
+    const navH = 64;
+    const rect = pinRunway.getBoundingClientRect();
+    const travel = Math.max(1, rect.height - (vh - navH));
+    const q = clamp01((navH - rect.top) / travel);
+
+    if (pinProgressFill) {
+      pinProgressFill.style.transform = `scaleX(${q.toFixed(4)})`;
+    }
+
+    const toPhase2 = smoothstep(0.24, 0.40, q);
+    const toPhase3 = smoothstep(0.62, 0.78, q);
+
+    // Phase 1: tiles crisp / chart recessed -> Phase 2: chart focused / tiles softened -> Phase 3: both crisp
+    const tilesOpacity = lerp(1.0, 0.68, toPhase2) + lerp(0, 0.32, toPhase3);
+    const tilesY = lerp(0, -6, toPhase2) + lerp(0, 6, toPhase3);
+    const tilesScale = lerp(1.0, 0.988, toPhase2) + lerp(0, 0.012, toPhase3);
+
+    const chartOpacity = lerp(0.52, 1.0, toPhase2);
+    const chartY = lerp(14, 0, toPhase2);
+    const chartScale = lerp(0.984, 1.0, toPhase2);
+
+    if (previewTiles) {
+      previewTiles.style.opacity = tilesOpacity.toFixed(3);
+      previewTiles.style.transform = `translate3d(0, ${tilesY.toFixed(2)}px, 0) scale(${tilesScale.toFixed(4)})`;
+    }
+    if (previewChartCard) {
+      previewChartCard.style.opacity = chartOpacity.toFixed(3);
+      previewChartCard.style.transform = `translate3d(0, ${chartY.toFixed(2)}px, 0) scale(${chartScale.toFixed(4)})`;
+    }
+
+    // Scrub interactive chart cursor reversibly while pinned
+    if (Math.abs(q - lastPinQ) > 0.002) {
+      lastPinQ = q;
+      if (q > 0.02 && q < 0.98) {
+        const scrubIdx = Math.round(clamp01((q - 0.12) / 0.76) * (chartData.length - 1));
+        if (scrubIdx !== hoverIdx) {
+          hoverIdx = scrubIdx;
+          drawPreviewChart();
+        }
+      }
+    }
+
+    const phase = q < 0.34 ? '1' : q < 0.68 ? '2' : '3';
+    pinRunway.setAttribute('data-pin-q', q.toFixed(3));
+    pinRunway.setAttribute('data-pin-phase', phase);
+  }
+}
+
+function scheduleScrollFrame() {
+  if (!scrollRafId) {
+    scrollRafId = requestAnimationFrame(applyScrollMotion);
+  }
+}
+
+onManualThemeToggle = () => {
+  scheduleScrollFrame();
+};
+
+window.addEventListener('scroll', scheduleScrollFrame, { passive: true });
+window.addEventListener('resize', scheduleScrollFrame, { passive: true });
+reducedMotionQuery.addEventListener?.('change', scheduleScrollFrame);
+applyScrollMotion();
+
+/* ── 10. Dev-Only Column Grid Overlay (toggle with G key) ── */
+const isDevEnvironment = (() => {
+  const host = window.location.hostname;
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '[::1]' ||
+    host.endsWith('.local') ||
+    host.startsWith('ais-dev-')
+  );
+})();
+
+if (isDevEnvironment) {
+  const overlay = document.createElement('div');
+  overlay.className = 'dev-grid-overlay';
+  overlay.setAttribute('aria-hidden', 'true');
+  overlay.hidden = true;
+
+  const badge = document.createElement('div');
+  badge.className = 'dev-grid-badge';
+
+  const syncOverlayColumns = () => {
+    const styles = getComputedStyle(document.documentElement);
+    const cols = parseInt(styles.getPropertyValue('--grid-cols'), 10) || 12;
+    const gap = styles.getPropertyValue('--grid-gap').trim() || '24px';
+    const margin = styles.getPropertyValue('--grid-margin').trim() || '72px';
+    const currentCols = overlay.querySelectorAll('.dev-grid-col').length;
+    if (currentCols !== cols) {
+      overlay.innerHTML = '';
+      for (let i = 0; i < cols; i += 1) {
+        const col = document.createElement('div');
+        col.className = 'dev-grid-col';
+        overlay.appendChild(col);
+      }
+      overlay.appendChild(badge);
+    }
+    badge.textContent = `${cols} col · ${gap} gap · ${margin} margin · G to toggle`;
+  };
+
+  syncOverlayColumns();
+  document.body.appendChild(overlay);
+  window.addEventListener('resize', syncOverlayColumns);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const target = e.target;
+    if (
+      target instanceof HTMLElement &&
+      (target.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+    ) {
+      return;
+    }
+    if (e.key === 'g' || e.key === 'G') {
+      overlay.hidden = !overlay.hidden;
+      if (!overlay.hidden) syncOverlayColumns();
+    }
+  });
+}
