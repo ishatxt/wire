@@ -1,0 +1,39 @@
+name: Capture Dashboard Screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Capture dashboard screenshots
+        run: node scripts/capture-dashboard.mjs
+
+      - name: Verify PNG outputs
+        run: ls -lh wire-dashboard-dark.png wire-dashboard-x-card.png
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: wire-screenshots
+          path: |
+            wire-dashboard-dark.png
+            wire-dashboard-x-card.png
+          retention-days: 14
